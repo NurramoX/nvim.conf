@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Editor swap/backup files
+*.swp
+*.swo
+*~
+
+# Lua bytecode
+*.luac
+
+# Local Claude Code settings
+.claude/settings.local.json
