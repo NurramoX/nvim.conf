@@ -1,13 +1,6 @@
 local gh = function(x) return 'https://github.com/' .. x end
 local cb = function(x) return 'https://codeberg.org/' .. x end
 
-vim.pack.add({
-  gh('nvim-treesitter/nvim-treesitter'),
-  gh('saghen/blink.lib'),
-  gh('saghen/blink.cmp'),
-  gh('L3MON4D3/LuaSnip'),
-})
-
 local function run_build(name, cmd, cwd)
   local result = vim.system(cmd, { cwd = cwd }):wait()
   if result.code ~= 0 then
@@ -43,4 +36,16 @@ vim.api.nvim_create_autocmd('PackChanged', {
       return
     end
   end,
+})
+
+-- Keep this after the PackChanged autocmd: hooks only fire for fresh
+-- installs if the autocmd already exists (:h vim.pack-events)
+vim.pack.add({
+  gh('nvim-treesitter/nvim-treesitter'),
+  gh('saghen/blink.lib'),
+  gh('saghen/blink.cmp'),
+  gh('L3MON4D3/LuaSnip'),
+  gh('nvim-lua/plenary.nvim'),
+  gh('nvim-telescope/telescope.nvim'),
+  gh('nvim-telescope/telescope-fzf-native.nvim'),
 })
