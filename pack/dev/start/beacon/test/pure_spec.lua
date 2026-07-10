@@ -63,25 +63,47 @@ beacon.setup({})
 local hl2 = vim.api.nvim_get_hl(0, { name = "BeaconFlash" })
 check(hl2.bg == 0x112233, "a user BeaconFlash override survives setup (default = true)")
 
--- entry-file contract, in a separate headless instance
+-- config validation: degenerate fade values must be rejected up front —
+-- frequency <= 0 makes the fade non-terminating and interval 0 turns the
+-- uv timer into a one-shot; both leak the float and the timer
+check(not pcall(beacon.setup, { frequency = 0 }), "setup rejects frequency = 0")
+check(not pcall(beacon.setup, { frequency = -7 }), "setup rejects negative frequency")
+check(not pcall(beacon.setup, { frequency = 7.5 }), "setup rejects fractional frequency")
+check(not pcall(beacon.setup, { interval = 0 }), "setup rejects interval = 0")
+check(not pcall(beacon.setup, { interval = -60 }), "setup rejects negative interval")
+check(not pcall(beacon.setup, { interval = "60" }), "setup rejects a non-number interval")
+check(not pcall(beacon.setup, { min_jump = -1 }), "setup rejects negative min_jump")
+check(not pcall(beacon.setup, 5), "setup rejects a non-table argument")
+check(
+    beacon.config.min_jump == 10
+        and beacon.config.frequency == 7
+        and beacon.config.interval == 60,
+    "a rejected setup leaves the previous config untouched"
+)
+
+-- entry-file contract, in a separate headless instance. A failing `+lua`
+-- startup command does NOT make nvim exit nonzero, so out.code alone proves
+-- nothing: the child must emit a success marker on stdout via io.write,
+-- which an error (or an unsourced entry) can never produce.
 local out = vim.system({
     "nvim", "--clean", "--headless",
     "--cmd", "set runtimepath^=" .. root,
-    "+lua assert(vim.g.loaded_beacon, 'entry file did not source')",
-    "+lua assert(require('beacon').is_configured(), 'entry did not run setup')",
+    "+lua io.write(('loaded=%s configured=%s'):format(tostring(vim.g.loaded_beacon), tostring(require('beacon').is_configured())))",
     "+quit",
 }):wait()
-check(out.code == 0, "entry file sources and configures under nvim --clean --headless"
-    .. (out.code ~= 0 and (": " .. (out.stderr or "")) or ""))
+check(out.code == 0 and (out.stdout or ""):find("loaded=true configured=true", 1, true) ~= nil,
+    "entry file sources and configures under nvim --clean --headless"
+    .. (" (stdout: %q, stderr: %q)"):format(out.stdout or "", out.stderr or ""))
 
 local out2 = vim.system({
     "nvim", "--clean", "--headless",
     "--cmd", "set runtimepath^=" .. root,
     "--cmd", "lua require('beacon').setup({ min_jump = 3 })",
-    "+lua assert(require('beacon').config.min_jump == 3, 'entry clobbered earlier setup()')",
+    "+lua io.write('min_jump=' .. tostring(require('beacon').config.min_jump))",
     "+quit",
 }):wait()
-check(out2.code == 0, "entry does not clobber an earlier user setup() call"
-    .. (out2.code ~= 0 and (": " .. (out2.stderr or "")) or ""))
+check(out2.code == 0 and (out2.stdout or ""):find("min_jump=3", 1, true) ~= nil,
+    "entry does not clobber an earlier user setup() call"
+    .. (" (stdout: %q, stderr: %q)"):format(out2.stdout or "", out2.stderr or ""))
 
 print("pure_spec: all ok")

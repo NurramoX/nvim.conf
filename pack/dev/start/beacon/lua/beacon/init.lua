@@ -141,9 +141,33 @@ local function define_highlight()
     api.nvim_set_hl(0, "BeaconFlash", { bg = "#c43963", default = true })
 end
 
+local function is_integer(v)
+    return type(v) == "number" and v % 1 == 0
+end
+
+-- Degenerate fade values would leak the float and timer: frequency <= 0
+-- never reaches the blend >= 100 close branch, and interval 0 makes
+-- timer:start() a one-shot in libuv, stalling the fade mid-ramp. Reject
+-- them before touching any state, so a failed setup leaves the module
+-- unconfigured and the entry file still applies working defaults.
+local function validate(opts)
+    vim.validate("opts", opts, "table")
+    vim.validate("opts.min_jump", opts.min_jump, function(v)
+        return is_integer(v) and v >= 0
+    end, true, "non-negative integer")
+    vim.validate("opts.frequency", opts.frequency, function(v)
+        return is_integer(v) and v >= 1
+    end, true, "positive integer")
+    vim.validate("opts.interval", opts.interval, function(v)
+        return is_integer(v) and v >= 1
+    end, true, "positive integer")
+end
+
 function M.setup(opts)
+    opts = opts or {}
+    validate(opts)
     configured = true
-    M.config = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
+    M.config = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts)
 
     define_highlight()
 

@@ -87,6 +87,21 @@ local blend = vim.wo[win2].winblend
 check(blend > 0 and blend < 100, ("winblend ramps during the fade (got %d)"):format(blend))
 settle()
 
+-- 2b. floats inherit 'winblend' from the current window at open time; the
+-- flash must force it back to 0 or a user winblend (e.g. 50 for blended
+-- popups) starts the fade half-finished — and >= 93 makes it invisible.
+-- No vim.wait between flash() and the read: the first (schedule_wrapped)
+-- tick cannot have run yet, so this samples the true starting blend.
+local anchor = api.nvim_get_current_win()
+vim.wo[anchor].winblend = 50
+api.nvim_win_set_cursor(anchor, { 7, 0 })
+beacon.flash()
+local wb = select(1, beacon._active())
+check(vim.wo[wb].winblend == 0,
+    ("float winblend forced to 0, not inherited from the window's 50 (got %d)"):format(vim.wo[wb].winblend))
+settle()
+vim.wo[anchor].winblend = 0
+
 -- 3. regression: float closed externally mid-fade must stop AND close the
 -- timer (lspsaga leaves it firing forever)
 beacon.flash()
