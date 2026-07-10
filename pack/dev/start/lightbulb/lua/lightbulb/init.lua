@@ -22,8 +22,17 @@ local configured = false
 local enabled = false
 local timer = nil
 -- bufnr -> { gen = integer, cancel = fun()? }; gen invalidates in-flight
--- responses that cancel_request alone cannot suppress.
+-- responses that cancel_request alone cannot suppress. Tokens come from a
+-- module-global monotonic counter: a per-buffer counter would restart at 0
+-- when a buffer is re-armed (setup()/disable()+enable()), letting a reply
+-- from a torn-down incarnation collide with a fresh generation.
 local buffers = {}
+local generation = 0
+
+local function next_gen()
+    generation = generation + 1
+    return generation
+end
 
 function M.is_configured()
     return configured
@@ -137,12 +146,27 @@ local function supporting_clients(buf)
     return clients
 end
 
+-- buf_request_all fans the request out to every supporting client with no
+-- per-client filter, so on a mixed buffer ignored clients still receive it;
+-- drop their entries from the results map so they can never drive the bulb.
+-- Entries whose client is gone by response time are dropped too.
+local function drop_ignored(results)
+    local kept = {}
+    for client_id, res in pairs(results or {}) do
+        local client = vim.lsp.get_client_by_id(client_id)
+        if client and not client_ignored(client) then
+            kept[client_id] = res
+        end
+    end
+    return kept
+end
+
 local function invalidate(buf)
     local st = buffers[buf]
     if not st then
         return
     end
-    st.gen = st.gen + 1
+    st.gen = next_gen()
     if st.cancel then
         pcall(st.cancel)
         st.cancel = nil
@@ -174,7 +198,7 @@ local function request(buf)
         if api.nvim_win_get_cursor(0)[1] - 1 ~= row then
             return
         end
-        if M.has_actions(results) then
+        if M.has_actions(drop_ignored(results)) then
             M.render(buf, row)
         else
             M.clear(buf)
@@ -218,7 +242,7 @@ local function attach_buffer(buf)
     if buffers[buf] then
         return
     end
-    buffers[buf] = { gen = 0 }
+    buffers[buf] = { gen = next_gen() }
     local group = api.nvim_create_augroup(M.group_name(buf), { clear = true })
     api.nvim_create_autocmd("CursorMoved", {
         group = group,
