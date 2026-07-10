@@ -33,8 +33,16 @@ vim.keymap.set("n", "<leader>ps", function()
   builtin.live_grep({ cwd = git_root() })
 end, { desc = "[P]roject [S]earch (grep)" })
 
+vim.keymap.set("n", "<leader>pr", function()
+  builtin.oldfiles({ only_cwd = true })
+end, { desc = "[P]ick [R]ecent files" })
+
 vim.keymap.set("n", "<leader>/", function()
   builtin.current_buffer_fuzzy_find(themes.get_dropdown({ previewer = false }))
 end, { desc = "[/] Fuzzy search current buffer" })
 
 vim.keymap.set("n", "<leader>b", builtin.buffers, { desc = "Pick [B]uffers" })
+
+vim.keymap.set("n", "<leader>sh", function()
+  builtin.keymaps({ show_plug = false })
+end, { desc = "[S]how [H]elp: keymaps with descriptions" })
