@@ -118,14 +118,22 @@ local function ensure_timer()
     return timer
 end
 
-local function stop_timer(close)
+local function stop_timer()
     if timer then
         timer:stop()
-        if close then
-            timer:close()
-            timer = nil
-        end
     end
+end
+
+local function close_timer()
+    if timer then
+        timer:stop()
+        timer:close()
+        timer = nil
+    end
+end
+
+local function buf_is_current(buf)
+    return api.nvim_buf_is_valid(buf) and api.nvim_get_current_buf() == buf
 end
 
 local function client_ignored(client)
@@ -198,7 +206,7 @@ end
 
 local function request(buf)
     local st = buffers[buf]
-    if not st or not api.nvim_buf_is_valid(buf) or api.nvim_get_current_buf() ~= buf then
+    if not st or not buf_is_current(buf) then
         return
     end
     invalidate(buf)
@@ -214,7 +222,7 @@ local function request(buf)
             return
         end
         cur.cancel = nil
-        if not api.nvim_buf_is_valid(buf) or api.nvim_get_current_buf() ~= buf then
+        if not buf_is_current(buf) then
             return
         end
         if api.nvim_win_get_cursor(0)[1] - 1 ~= row then
@@ -256,7 +264,7 @@ end
 local function interrupt(buf)
     M.clear(buf)
     invalidate(buf)
-    stop_timer(false)
+    stop_timer()
 end
 
 local function teardown(buf)
@@ -352,7 +360,7 @@ function M.disable()
     for _, buf in ipairs(vim.tbl_keys(buffers)) do
         teardown(buf)
     end
-    stop_timer(true)
+    close_timer()
 end
 
 function M.setup(opts)
