@@ -146,19 +146,42 @@ local function supporting_clients(buf)
     return clients
 end
 
--- buf_request_all fans the request out to every supporting client with no
--- per-client filter, so on a mixed buffer ignored clients still receive it;
--- drop their entries from the results map so they can never drive the bulb.
--- Entries whose client is gone by response time are dropped too.
-local function drop_ignored(results)
-    local kept = {}
-    for client_id, res in pairs(results or {}) do
-        local client = vim.lsp.get_client_by_id(client_id)
-        if client and not client_ignored(client) then
-            kept[client_id] = res
+-- Fan the codeAction request out to exactly the given clients and aggregate
+-- like vim.lsp.buf_request_all: the handler fires once, with a map of
+-- client_id -> { err?, result? }, after every client responded.
+-- buf_request_all itself is not usable here: it has no per-client filter,
+-- so ignored clients would still receive request traffic. Returns a
+-- cancel function for the in-flight requests.
+local function request_all(buf, clients, row, handler)
+    local results = {}
+    local pending = {}
+    local remaining = #clients
+    local function done(client_id, err, result)
+        results[client_id] = { err = err, result = result }
+        pending[client_id] = nil
+        remaining = remaining - 1
+        if remaining == 0 then
+            handler(results)
         end
     end
-    return kept
+    for _, client in ipairs(clients) do
+        local ok, request_id = client:request(METHOD, M.make_params(client, buf, row), function(err, result)
+            done(client.id, err, result)
+        end, buf)
+        if ok then
+            pending[client.id] = request_id
+        else
+            done(client.id, { code = -32803, message = "request could not be sent" }, nil)
+        end
+    end
+    return function()
+        for client_id, request_id in pairs(pending) do
+            local client = vim.lsp.get_client_by_id(client_id)
+            if client then
+                client:cancel_request(request_id)
+            end
+        end
+    end
 end
 
 local function invalidate(buf)
@@ -179,14 +202,13 @@ local function request(buf)
         return
     end
     invalidate(buf)
-    if #supporting_clients(buf) == 0 then
+    local clients = supporting_clients(buf)
+    if #clients == 0 then
         return
     end
     local gen = st.gen
     local row = api.nvim_win_get_cursor(0)[1] - 1
-    st.cancel = vim.lsp.buf_request_all(buf, METHOD, function(client, request_buf)
-        return M.make_params(client, request_buf, row)
-    end, function(results)
+    st.cancel = request_all(buf, clients, row, function(results)
         local cur = buffers[buf]
         if not cur or cur.gen ~= gen then
             return
@@ -198,7 +220,7 @@ local function request(buf)
         if api.nvim_win_get_cursor(0)[1] - 1 ~= row then
             return
         end
-        if M.has_actions(drop_ignored(results)) then
+        if M.has_actions(results) then
             M.render(buf, row)
         else
             M.clear(buf)
@@ -207,16 +229,25 @@ local function request(buf)
 end
 
 local function on_cursor_moved(buf)
-    if not buffers[buf] then
+    local st = buffers[buf]
+    if not st then
         return
     end
     M.clear(buf)
     invalidate(buf)
+    -- captured so the scheduled closure can tell whether an interrupt or a
+    -- newer cursor move invalidated it between timer expiry and its turn on
+    -- the main loop; request() minting its own generation cannot detect that
+    local scheduled_gen = st.gen
     local t = ensure_timer()
     t:stop()
     t:start(config.debounce, 0, function()
         t:stop()
         vim.schedule(function()
+            local cur = buffers[buf]
+            if not cur or cur.gen ~= scheduled_gen then
+                return
+            end
             request(buf)
         end)
     end)
