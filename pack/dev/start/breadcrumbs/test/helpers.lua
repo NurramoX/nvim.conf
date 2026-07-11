@@ -59,10 +59,12 @@ function M.display(win)
     return vim.api.nvim_eval_statusline(str, { winid = win, use_winbar = true }).str
 end
 
--- Returns (cmd, counts). `symbols` is served for every documentSymbol
--- request; counts.documentSymbol increments per request.
+-- Returns (cmd, counts, state). state.symbols (initially `symbols`) is
+-- served for every documentSymbol request — mutate it to change later
+-- responses; counts.documentSymbol increments per request.
 function M.mock_server(symbols)
     local counts = { documentSymbol = 0 }
+    local state = { symbols = symbols }
     local function cmd(dispatchers)
         local closing = false
         local next_id = 0
@@ -81,7 +83,7 @@ function M.mock_server(symbols)
             elseif method == "textDocument/documentSymbol" then
                 counts.documentSymbol = counts.documentSymbol + 1
                 vim.schedule(function()
-                    handler(nil, symbols)
+                    handler(nil, state.symbols)
                 end)
             elseif method == "shutdown" then
                 vim.schedule(function()
@@ -110,7 +112,7 @@ function M.mock_server(symbols)
         end
         return srv
     end
-    return cmd, counts
+    return cmd, counts, state
 end
 
 local function range(sl, sc, el, ec)

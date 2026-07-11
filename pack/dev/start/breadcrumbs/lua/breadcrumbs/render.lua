@@ -102,7 +102,7 @@ function M.symbol_segments(path, kind_table)
         out[#out + 1] = {
             text = tostring(node.name),
             icon = def and def.icon or nil,
-            hl = type(kind_name) == "string" and ("Breadcrumbs" .. kind_name) or "WinBar",
+            hl = type(kind_name) == "string" and ("BreadcrumbsKind" .. kind_name) or "WinBar",
         }
     end
     return out

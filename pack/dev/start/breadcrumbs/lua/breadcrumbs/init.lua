@@ -108,9 +108,10 @@ local function request(buf)
     end
     client:request(METHOD, { textDocument = vim.lsp.util.make_text_document_params(buf) },
         function(err, result, ctx)
-            -- Stale-while-revalidate: on error or empty response keep the
-            -- previous tree; the buffer may have been wiped mid-flight.
-            if err ~= nil or result == nil then
+            -- Stale-while-revalidate applies to errors only; a successful
+            -- null result is the LSP shape for "no symbols" and must clear
+            -- the cached tree, or deleted symbols linger forever.
+            if err ~= nil then
                 return
             end
             if not enabled or not vim.api.nvim_buf_is_loaded(ctx.bufnr) then
@@ -119,6 +120,9 @@ local function request(buf)
             local e = cache[ctx.bufnr]
             if e == nil then
                 return
+            end
+            if result == nil or result == vim.NIL then
+                result = {}
             end
             e.symbols = result
             render_current(ctx.bufnr)
@@ -212,10 +216,12 @@ local function attach_buffer(buf, client)
     request(buf)
 end
 
--- Window hygiene on WinEnter/BufWinEnter: floats never keep a bar (they
--- inherit the window-local winbar from the window they were opened from),
--- windows showing unattached buffers get inherited bars cleared, and the
--- current window showing an attached buffer is (re-)rendered.
+-- Window hygiene on WinNew/WinEnter/BufWinEnter: floats never keep a bar
+-- (they inherit the window-local winbar from the window they were opened
+-- from — WinNew is required for enter=false floats, which fire neither
+-- WinEnter nor BufWinEnter), windows showing unattached buffers get
+-- inherited bars cleared, and the current window showing an attached
+-- buffer is (re-)rendered.
 local function on_win_event()
     for _, win in ipairs(vim.api.nvim_list_wins()) do
         if is_float(win) then
@@ -258,7 +264,7 @@ function M.enable()
             end
         end,
     })
-    vim.api.nvim_create_autocmd({ "WinEnter", "BufWinEnter" }, {
+    vim.api.nvim_create_autocmd({ "WinNew", "WinEnter", "BufWinEnter" }, {
         group = group,
         desc = "Breadcrumbs: window hygiene",
         callback = on_win_event,
@@ -312,7 +318,7 @@ function M.setup(opts)
     configured = true
     config = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
     kind_table = kinds.merge(config.kinds)
-    kinds.apply_highlights(kind_table)
+    kinds.apply_highlights(kind_table, config.kinds)
     M.enable()
 end
 

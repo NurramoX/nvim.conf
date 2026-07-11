@@ -42,7 +42,7 @@ for num = 1, 26 do
     h.ok(type(def.icon) == "string" and vim.api.nvim_strwidth(def.icon) > 0, "kind " .. num .. " icon")
     h.ok(type(def.hl) == "string" and def.hl ~= "", "kind " .. num .. " hl link")
     local name = vim.lsp.protocol.SymbolKind[num]
-    h.ok(vim.fn.hlexists("Breadcrumbs" .. name) == 1, "group Breadcrumbs" .. name)
+    h.ok(vim.fn.hlexists("BreadcrumbsKind" .. name) == 1, "group BreadcrumbsKind" .. name)
 end
 for _, group in ipairs({ "BreadcrumbsSep", "BreadcrumbsFile", "BreadcrumbsFolder" }) do
     h.ok(vim.fn.hlexists(group) == 1, "group " .. group)

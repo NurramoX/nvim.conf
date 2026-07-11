@@ -19,7 +19,7 @@ vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 local win1 = vim.api.nvim_get_current_win()
 vim.api.nvim_win_set_buf(win1, buf)
 
-local cmd, counts = h.mock_server(h.fixture_tree())
+local cmd, counts, state = h.mock_server(h.fixture_tree())
 local client_id = vim.lsp.start({ name = "breadcrumbs-mock", cmd = cmd }, { bufnr = buf })
 h.ok(client_id ~= nil, "mock client started")
 
@@ -119,7 +119,31 @@ vim.api.nvim_win_set_cursor(fwin, { 5, 0 })
 vim.api.nvim_exec_autocmds("CursorMoved", { buffer = buf })
 h.eq("", h.local_winbar(fwin), "render path never writes to a float")
 vim.api.nvim_win_close(fwin, true)
+
+-- an enter=false float fires neither WinEnter nor BufWinEnter; only WinNew
+-- catches the inherited bar (lspsaga-style preview floats)
+move_to(5)
+h.contains(h.display(win1), "MyClass", "origin window rendered before float opens")
+local nfwin = vim.api.nvim_open_win(buf, false, {
+    relative = "editor", row = 2, col = 2, width = 40, height = 6,
+})
+h.eq("", h.local_winbar(nfwin), "non-entered float winbar cleared via WinNew")
+vim.api.nvim_win_close(nfwin, true)
 h.step("floats")
+
+-- truncation is wired through render_window: budget = window width * ratio
+local nwin = vim.api.nvim_open_win(buf, true, { split = "right", win = win1 })
+vim.api.nvim_win_set_width(nwin, 25)
+vim.api.nvim_win_set_cursor(nwin, { 5, 0 })
+vim.api.nvim_exec_autocmds("CursorMoved", { buffer = buf })
+local nbudget = math.floor(vim.api.nvim_win_get_width(nwin) * 0.9)
+local nev = vim.api.nvim_eval_statusline(h.local_winbar(nwin),
+    { winid = nwin, use_winbar = true })
+h.ok(vim.startswith(nev.str, "…"), "live bar head-truncated in a narrow window: " .. nev.str)
+h.ok(nev.width <= nbudget, ("live width %d within budget %d"):format(nev.width, nbudget))
+h.contains(nev.str, "my_method", "innermost segment survives live truncation")
+vim.api.nvim_win_close(nwin, true)
+h.step("live truncation")
 
 -- debounce: several rapid edits -> exactly one re-request
 local before = counts.documentSymbol
@@ -133,6 +157,33 @@ end, 10), "one re-request after the debounce")
 vim.wait(600)
 h.eq(before + 1, counts.documentSymbol, "exactly one re-request, no trailing extras")
 h.step("debounce")
+
+-- a successful null response means "no symbols" and clears the cached tree
+-- (only errors are stale-while-revalidate)
+move_to(5)
+h.contains(h.display(win1), "MyClass", "bar shows symbols before null refresh")
+state.symbols = nil
+local before_null = counts.documentSymbol
+vim.api.nvim_buf_set_lines(buf, 29, 29, false, { "-- trigger null refresh" })
+h.ok(vim.wait(3000, function()
+    return counts.documentSymbol == before_null + 1
+end, 10), "null refresh requested")
+h.ok(vim.wait(1000, function()
+    local e = breadcrumbs._debug().cache[buf]
+    return e ~= nil and type(e.symbols) == "table" and next(e.symbols) == nil
+end, 10), "null result clears the cached tree")
+move_to(5)
+h.eq("bcfix › e2e_fixture.lua", h.display(win1), "bar falls back to the file segment")
+-- restore the tree (and prove a later refresh recovers from the null state)
+state.symbols = h.fixture_tree()
+local before_restore = counts.documentSymbol
+vim.api.nvim_buf_set_lines(buf, 29, 29, false, { "-- restore symbols" })
+h.ok(vim.wait(3000, function()
+    local e = breadcrumbs._debug().cache[buf]
+    return counts.documentSymbol == before_restore + 1
+        and e ~= nil and e.symbols ~= nil and e.symbols[1] ~= nil
+end, 10), "refresh after null restores the tree")
+h.step("null result")
 
 -- LspDetach: cache dropped, per-buffer autocmds gone, winbar cleared
 move_to(5)

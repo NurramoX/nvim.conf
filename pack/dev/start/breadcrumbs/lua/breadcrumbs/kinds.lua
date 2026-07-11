@@ -1,8 +1,10 @@
 -- Per-SymbolKind icon and highlight-link table (LSP SymbolKind 1..26).
 -- Nerd-font glyphs, no devicons dependency. Highlight groups:
---   Breadcrumbs<KindName>  (e.g. BreadcrumbsClass, BreadcrumbsMethod)
+--   BreadcrumbsKind<Name>  (e.g. BreadcrumbsKindClass, BreadcrumbsKindMethod)
 --   BreadcrumbsFile, BreadcrumbsFolder, BreadcrumbsSep
--- All defined with default = true so colorschemes can override.
+-- Kind groups carry the "Kind" infix because SymbolKind 1 is named "File",
+-- which would otherwise collide with the filename-segment group
+-- BreadcrumbsFile and make the two unstylable independently.
 
 local M = {}
 
@@ -51,11 +53,23 @@ function M.merge(user)
     return out
 end
 
-function M.apply_highlights(kind_table)
+-- Groups are default = true links so colorschemes can override — except
+-- kinds whose hl the user set explicitly in setup(): the entry file has
+-- already defined those groups as defaults by then, and a default link
+-- never overrides an existing group, so explicit overrides are forced.
+function M.apply_highlights(kind_table, user_overrides)
+    local forced = {}
+    for key, val in pairs(user_overrides or {}) do
+        local num = type(key) == "string" and vim.lsp.protocol.SymbolKind[key] or key
+        if type(num) == "number" and type(val) == "table" and val.hl ~= nil then
+            forced[num] = true
+        end
+    end
     for num, def in pairs(kind_table) do
         local name = vim.lsp.protocol.SymbolKind[num]
         if type(name) == "string" then
-            vim.api.nvim_set_hl(0, "Breadcrumbs" .. name, { link = def.hl, default = true })
+            vim.api.nvim_set_hl(0, "BreadcrumbsKind" .. name,
+                { link = def.hl, default = not forced[num] })
         end
     end
     vim.api.nvim_set_hl(0, "BreadcrumbsSep", { link = "Comment", default = true })
