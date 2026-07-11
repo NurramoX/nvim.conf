@@ -45,10 +45,11 @@ end
 
 -- A window carries our bar if we marked it, or if it inherited a string we
 -- built (:split copies the window-local winbar but nvim_open_win copies no
--- window vars, so the marker alone is not enough).
+-- window vars, so the marker alone is not enough). Inherited bars are exact
+-- copies, so the signature check is anchored to the start of the string.
 local function is_ours(win)
     return vim.w[win].breadcrumbs_set == true
-        or get_local_winbar(win):find("%#Breadcrumbs", 1, true) ~= nil
+        or vim.startswith(get_local_winbar(win), "%#Breadcrumbs")
 end
 
 -- winbar is a global-local window option: scope = "local" is mandatory or
@@ -129,13 +130,17 @@ local function request(buf)
         end, buf)
 end
 
-local function stop_timer(entry)
-    local t = entry.timer
-    entry.timer = nil
+local function close_timer(t)
     if t ~= nil and not t:is_closing() then
         t:stop()
         t:close()
     end
+end
+
+local function stop_timer(entry)
+    local t = entry.timer
+    entry.timer = nil
+    close_timer(t)
 end
 
 -- One-shot debounce per buffer. No pending flag: a new didChange replaces
@@ -153,10 +158,7 @@ local function schedule_refresh(buf)
             local e = cache[buf]
             if e == nil or e.timer ~= t then
                 -- superseded or cleaned up; cleanup already closed the timer
-                if not t:is_closing() then
-                    t:stop()
-                    t:close()
-                end
+                close_timer(t)
                 return
             end
             stop_timer(e)
@@ -298,11 +300,9 @@ function M.disable()
             clear_winbar(win)
         end
     end
-    for buf, entry in pairs(cache) do
-        stop_timer(entry)
-        pcall(vim.api.nvim_del_augroup_by_name, buf_group(buf))
+    for _, buf in ipairs(vim.tbl_keys(cache)) do
+        cleanup_buffer(buf, false)
     end
-    cache = {}
     pcall(vim.api.nvim_del_augroup_by_name, AUGROUP)
 end
 
