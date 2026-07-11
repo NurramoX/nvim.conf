@@ -181,8 +181,9 @@ local function land(bufnr, row, col)
 end
 
 -- Jump out of the peek: land on the float's LIVE cursor (scrolling inside
--- the float moves the jump target).
-local function jump(split_cmd)
+-- the float moves the jump target). `open` is a split direction
+-- (left/right/above/below), "tab", or nil for the origin window itself.
+local function jump(open)
     local s = active
     if s == nil then
         return
@@ -194,8 +195,11 @@ local function jump(split_cmd)
     if api.nvim_win_is_valid(origin) then
         api.nvim_set_current_win(origin)
     end
-    if split_cmd ~= nil then
-        vim.cmd[split_cmd]()
+    if open == "tab" then
+        -- no Lua API opens a new tabpage
+        vim.cmd.tabnew()
+    elseif open ~= nil then
+        api.nvim_open_win(0, true, { split = open, win = 0 })
     end
     land(target, pos[1], pos[2])
 end
@@ -208,13 +212,13 @@ local actions = {
         jump(nil)
     end,
     vsplit = function()
-        jump("vsplit")
+        jump(vim.o.splitright and "right" or "left")
     end,
     split = function()
-        jump("split")
+        jump(vim.o.splitbelow and "below" or "above")
     end,
     tabe = function()
-        jump("tabnew")
+        jump("tab")
     end,
 }
 
@@ -275,9 +279,10 @@ local function open_float(loc, client_id, origin)
         title_pos = title ~= nil and "center" or nil,
         zindex = 50,
     })
-    -- window-local only; the buffer is the user's real file
-    api.nvim_set_option_value("number", vim.o.number, { scope = "local", win = float })
-    api.nvim_set_option_value("relativenumber", vim.o.relativenumber, { scope = "local", win = float })
+    -- window-local only; the buffer is the user's real file. number opts
+    -- mirror the ORIGIN window's local values, not the globals
+    api.nvim_set_option_value("number", vim.wo[origin].number, { scope = "local", win = float })
+    api.nvim_set_option_value("relativenumber", vim.wo[origin].relativenumber, { scope = "local", win = float })
     api.nvim_set_option_value("cursorline", true, { scope = "local", win = float })
 
     -- all fallible work happens before the keymaps: a stale server range
@@ -290,12 +295,14 @@ local function open_float(loc, client_id, origin)
     active = s
     apply_keys(s)
     s.autocmds[#s.autocmds + 1] = api.nvim_create_autocmd("WinClosed", {
+        group = AUGROUP,
         pattern = tostring(float),
         once = true,
         desc = "peek: clean up when the float dies by any means",
         callback = M.close,
     })
     s.autocmds[#s.autocmds + 1] = api.nvim_create_autocmd("BufWipeout", {
+        group = AUGROUP,
         buffer = target,
         once = true,
         desc = "peek: clean up when the target buffer is wiped",

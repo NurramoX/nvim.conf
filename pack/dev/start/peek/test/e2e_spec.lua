@@ -62,6 +62,12 @@ h.eq(vim.uv.fs_realpath(target_path), vim.uv.fs_realpath(api.nvim_buf_get_name(s
 h.eq(s.float, api.nvim_get_current_win(), "float is entered")
 h.eq({ 2, 15 }, api.nvim_win_get_cursor(s.float), "cursor on targetSelectionRange start")
 h.ok(#peek_maps(s.buf) >= 5, "peek keymaps installed on the target buffer")
+local title_text = ""
+for _, chunk in ipairs(api.nvim_win_get_config(s.float).title or {}) do
+    title_text = title_text .. chunk[1]
+end
+h.ok(title_text:find(vim.fs.basename(target_path), 1, true) ~= nil,
+    "float title shows the target path: " .. title_text)
 
 -- 2. quit key closes and fully cleans up
 local before_maps = #peek_maps(s.buf)
