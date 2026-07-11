@@ -42,11 +42,6 @@ check(beacon.compute_width(mb, 80) == 7, "multibyte width uses display cells (7)
 check(beacon.compute_width(string.rep("x", 200), 80) == 80, "width clamps to the window width")
 check(beacon.compute_width("abc") == 3, "clamp is optional")
 
--- fade math
-check(beacon.ticks_to_close(7, 0) == 15, "ticks_to_close(7, 0) == 15 (~840ms at 60ms ticks)")
-check(beacon.ticks_to_close(100, 0) == 1, "ticks_to_close(100, 0) == 1")
-check(beacon.ticks_to_close(7, 90) == 2, "ticks_to_close(7, 90) == 2")
-
 -- big-jump predicate
 check(beacon.is_big_jump(nil, 1, 100, 10) == false, "nil cache: first event in a window only seeds")
 check(beacon.is_big_jump({ line = 1, buf = 1 }, 1, 12, 10) == true, "delta 11 > min_jump 10 flashes")

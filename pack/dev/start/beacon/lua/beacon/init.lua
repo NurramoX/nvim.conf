@@ -12,8 +12,9 @@ M.config = vim.deepcopy(defaults)
 
 local configured = false
 
--- The single active flash; a new flash cancels this one first.
-local active = { win = nil, timer = nil }
+-- The single active flash ({ win, timer } or nil); a new flash cancels
+-- this one first.
+local active = nil
 
 -- Per-window last-position cache: cache[winid] = { line = n, buf = b }.
 local cache = {}
@@ -33,12 +34,6 @@ function M.compute_width(line, max_width)
     return math.max(width, 1)
 end
 
--- Number of ticks until winblend reaches 100 from start_blend, ramping by
--- frequency per tick.
-function M.ticks_to_close(frequency, start_blend)
-    return math.ceil((100 - start_blend) / frequency)
-end
-
 -- entry is the cached { line, buf } for the window (nil on the first event,
 -- which only seeds the cache); a buffer change resets without flashing.
 function M.is_big_jump(entry, buf, line, min_jump)
@@ -51,21 +46,20 @@ function M.is_big_jump(entry, buf, line, min_jump)
     return math.abs(line - entry.line) > min_jump
 end
 
-local function stop_timer(timer)
-    if timer and not timer:is_closing() then
-        timer:stop()
-        timer:close()
+-- Idempotent: safe to call for an already-finished or superseded flash.
+local function finish(flash)
+    if flash == nil then
+        return
     end
-end
-
-local function finish(win, timer)
-    stop_timer(timer)
-    if win and api.nvim_win_is_valid(win) then
-        api.nvim_win_close(win, true)
+    if flash.timer and not flash.timer:is_closing() then
+        flash.timer:stop()
+        flash.timer:close()
     end
-    if active.timer == timer then
-        active.win = nil
-        active.timer = nil
+    if flash.win and api.nvim_win_is_valid(flash.win) then
+        api.nvim_win_close(flash.win, true)
+    end
+    if active == flash then
+        active = nil
     end
 end
 
@@ -74,7 +68,7 @@ function M.flash(win)
     if not api.nvim_win_is_valid(win) then
         return
     end
-    finish(active.win, active.timer)
+    finish(active)
 
     local row = api.nvim_win_get_cursor(win)[1]
     local buf = api.nvim_win_get_buf(win)
@@ -112,22 +106,21 @@ function M.flash(win)
     -- shorten or kill the fade
     vim.wo[float].winblend = 0
 
-    local timer = assert(vim.uv.new_timer())
-    active.win = float
-    active.timer = timer
+    local flash = { win = float, timer = assert(vim.uv.new_timer()) }
+    active = flash
     -- schedule_wrap is mandatory: nvim_win_close and option access raise
     -- E5560 in fast event context
-    timer:start(0, M.config.interval, vim.schedule_wrap(function()
+    flash.timer:start(0, M.config.interval, vim.schedule_wrap(function()
         if not api.nvim_win_is_valid(float) then
             -- float closed externally: stop and close the timer too (lspsaga
             -- only returns here, leaving the timer firing forever)
-            finish(float, timer)
+            finish(flash)
             return
         end
         local blend = math.min(vim.wo[float].winblend + M.config.frequency, 100)
         vim.wo[float].winblend = blend
         if blend >= 100 then
-            finish(float, timer)
+            finish(flash)
         end
     end))
 end
@@ -206,6 +199,9 @@ end
 
 -- Test introspection.
 function M._active()
+    if active == nil then
+        return nil, nil
+    end
     return active.win, active.timer
 end
 
