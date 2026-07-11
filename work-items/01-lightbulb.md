@@ -46,12 +46,16 @@ pack/dev/start/lightbulb/
 
 ## Implementation notes (verified on nvim 0.12.2)
 
-- **Request**: `vim.lsp.buf_request_all(bufnr, "textDocument/codeAction", params_fn, handler)`.
-  The handler fires **once** with `table<client_id, {err, result, context}>`;
-  reduce over it: bulb iff any entry has `result` with `#result > 0` (entries
-  with `err` count as no actions). This is deliberate — per-client
-  `buf_request` handlers reproduce lspsaga's last-writer-wins bug where a
-  slower empty response wipes a legitimate bulb.
+- **Request**: manual fan-out over `client:request()` to the non-ignored
+  supporting clients, aggregated `buf_request_all`-style: the handler fires
+  **once** with `table<client_id, {err, result}>` after every targeted
+  client responded; reduce over it: bulb iff any entry has `result` with
+  `#result > 0` (entries with `err` count as no actions). The one-shot
+  aggregate is deliberate — per-client handlers reproduce lspsaga's
+  last-writer-wins bug where a slower empty response wipes a legitimate
+  bulb. `vim.lsp.buf_request_all` itself is not usable: it has no
+  per-client filter, so ignored clients would still receive request
+  traffic (violating the ignore contract).
 - **Params must be per-client**: pass `params_fn = function(client, bufnr)`
   returning `vim.lsp.util.make_range_params(0, client.offset_encoding)` plus
   `context`. `make_range_params` without an encoding warns and falls back to

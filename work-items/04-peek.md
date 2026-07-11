@@ -13,19 +13,24 @@ reimplemented minimally (single peek, no stacking). Shared rules: see
   `:Peek [definition|type]` user command (default `definition`).
 - Request all supporting clients; on completion take the **first non-empty
   result deterministically** (iterate client ids sorted). Use only the first
-  location. No result → `vim.notify` "no definition found" (INFO). Errors →
-  notify WARN with the error message (don't swallow `err` like lspsaga).
+  location. No attached client supporting the method → INFO notify. No
+  result → `vim.notify` "no definition found" (INFO). Errors → notify WARN
+  with the error message (don't swallow `err` like lspsaga). If the user
+  left the origin window while the request was in flight, drop the
+  response silently.
 - One peek at a time: invoking while a peek float is open focuses the
   existing float instead of opening another. A new invocation cancels any
   in-flight request (keep the `cancel` from `buf_request_all`; never a
   permanent "pending" wedge — lspsaga's pending flag bricks peek if a server
   never replies).
 - Float: `relative = "cursor"`, width/height = fractions of the current
-  window, height clamped to free space above/below with anchor flip,
-  rounded border, title = path relative to cwd (fallback: absolute),
-  `title_pos = "center"`, entered (`enter = true`). Shows the actual file
-  buffer: edits, `:w`, LSP all work inside. `style = "minimal"`, then
-  re-apply `number`/`relativenumber` from the user's values window-locally.
+  window (floors of 20×3 so tiny windows still get a usable float), height
+  clamped to free space above/below with anchor flip, rounded border,
+  title = path relative to cwd (fallback: absolute), `title_pos =
+  "center"`, entered (`enter = true`). Shows the actual file buffer:
+  edits, `:w`, LSP all work inside. `style = "minimal"`, then re-apply
+  `number`/`relativenumber` window-locally from the **origin window's
+  local values** (not the globals) plus `cursorline` for orientation.
 - Cursor in the float lands on `targetSelectionRange` (or `range`) start.
 - Keys (buffer-local, normal mode, on the target buffer):
   `q` close, `<C-o>` edit (jump in origin window), `<C-v>` vsplit,
@@ -73,8 +78,10 @@ pack/dev/start/peek/
 - **Normalization** (pure function, unit-tested): result may be a bare
   Location dict, `Location[]`, or `LocationLink[]`. `vim.islist` distinguishes
   (but `vim.islist({}) == true` — check emptiness first). Extract
-  `uri = targetUri or uri`, `selection = targetSelectionRange or range`
-  (prefer the name token, **not** `targetRange`).
+  `uri = targetUri or uri`,
+  `selection = targetSelectionRange or targetRange or range` — prefer the
+  name token; `targetRange` is only a leniency fallback for links that
+  omit the selection range, never preferred over it.
 - **Buffer**: `bufnr = vim.uri_to_bufnr(uri)`; `vim.fn.bufload(bufnr)` if not
   loaded (fires BufReadPost etc. — fine). Don't touch `bufhidden`.
 - **Cursor placement**: row `selection.start.line + 1`; byte col via
@@ -100,14 +107,19 @@ pack/dev/start/peek/
   `pattern = tostring(float_win), once = true` — `args.match` is the winid
   string), `BufWipeout` of the target. It restores snapshot maps, closes the
   window if still valid, clears state. No `eventignore` juggling.
-- **Jump-out**: build a Location from the float's current cursor, then for
-  vsplit/split/tabe create the split first (`vim.cmd.vsplit()` etc.), then
-  `vim.lsp.util.show_document(location, client.offset_encoding, { focus = true })`
-  — it sets the `m'` jumplist mark, pushes the tagstack, handles encoding
-  and folds. Set jumplist/tagstack **only at jump time** (lspsaga does it at
-  response time, polluting the tagstack even when you just close the peek).
-  Never round-trip through file names + `:edit` (breaks on `deno:`/`jdt://`
-  URIs and spaces).
+- **Jump-out**: take the float's current cursor (already a byte position in
+  the target buffer — no encoding round-trip needed), close, then create
+  the target window: splits via `nvim_open_win(0, true, { split = dir })`
+  with the direction honoring `splitright`/`splitbelow`; tabs via
+  `vim.cmd.tabnew()` (no Lua API opens a tabpage). Land manually:
+  `m'` jumplist mark, guarded tagstack push, `buflisted`,
+  `nvim_win_set_buf`, cursor, `zv`. `vim.lsp.util.show_document` is NOT
+  usable here despite looking perfect: its tagstack read of
+  `expand("<cword>")` throws E348 when the pre-jump cursor sits on an empty
+  line (always the case after `tabnew`). Set jumplist/tagstack **only at
+  jump time** (lspsaga does it at response time, polluting the tagstack even
+  when you just close the peek). Never round-trip through file names +
+  `:edit` (breaks on `deno:`/`jdt://` URIs and spaces).
 - **Geometry**: fractions of the current window; clamp height to the space
   between cursor and window top/bottom, flip anchor N/S like
   `make_floating_popup_options` does; overlong titles are clipped by nvim

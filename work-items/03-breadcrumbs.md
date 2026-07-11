@@ -13,12 +13,16 @@ reimplemented minimally. Shared rules: see [README.md](README.md).
 - Refresh: buffer-local `LspNotify` autocmd filtered to
   `args.data.method == "textDocument/didChange"` **and**
   `args.data.client_id == cached client_id`, debounced 500ms (one-shot uv
-  timer per buffer), then re-request. Stale-while-revalidate: keep serving
-  the old tree while the request is in flight; never let a pending flag
-  block future refreshes.
+  timer per buffer), then re-request. Stale-while-revalidate applies to
+  in-flight requests and errors only: a **successful `null` result is the
+  LSP shape for "no symbols" and clears the cached tree** (or deleted
+  symbols linger forever). Never let a pending flag block future
+  refreshes.
 - Render on: buffer-local `CursorMoved` (resolve path from cache — cheap,
   no debounce needed), after each refresh (current window only), and on
-  `WinEnter`/`BufWinEnter` (see window hygiene below).
+  `WinNew`/`WinEnter`/`BufWinEnter` (see window hygiene below — WinNew is
+  required because an `enter=false` float fires neither of the other two
+  and would keep an inherited winbar).
 - Cursor→path: walk the cached tree recursively; a node matches when
   `line0 >= range.start.line and line0 <= range["end"].line` using the full
   `range` (never `selectionRange` — it only covers the name token). Linear
@@ -90,13 +94,18 @@ pack/dev/start/breadcrumbs/
   Same doubling for file-path components.
 - **Rendering**: segments
   `%#BreadcrumbsFolder#dir%*`, `%#BreadcrumbsFile#name%*`, then per-kind
-  `%#Breadcrumbs<KindName>#<icon><name>%*`, joined by
-  `%#BreadcrumbsSep#<separator>%*`. Kind name from
+  `%#BreadcrumbsKind<Name>#<icon><name>%*`, joined by
+  `%#BreadcrumbsSep#<separator>%*`. Kind groups carry the **"Kind" infix**
+  deliberately: SymbolKind 1 is named "File", which would otherwise
+  collide with the filename-segment group `BreadcrumbsFile` and make the
+  two unstylable independently. Kind name from
   `vim.lsp.protocol.SymbolKind[number]` (bidirectional table). Ship the
   26-entry glyph + hl-link table from the research brief (nerd glyphs are
   fine: `vim.g.have_nerd_font = true`; **no devicons dependency**). Define
-  all groups with `default = true` links (e.g. Method→Function,
-  Class→Include, Sep→Comment, per the brief's lspsaga link table).
+  all groups with `default = true` links (e.g. KindMethod→Function,
+  KindClass→Include, Sep→Comment, per the brief's lspsaga link table) —
+  except kinds whose `hl` the user set explicitly in `setup()`, which are
+  applied without `default` per the shared README exception.
 - **Truncation**: measure `nvim_strwidth` of the **raw** text (icons, names,
   separators) before adding `%#…#` markup — never parse the rendered string
   back (lspsaga splits on `#` and miscounts names containing `#`). Over
@@ -142,4 +151,5 @@ global `winbar` value stays `""`.
 ## Post-merge follow-ups (not this work item)
 
 - Suggested keymap-free UX: nothing to map; optionally override
-  `Breadcrumbs*` groups in `lua/macchiato/init.lua`.
+  `BreadcrumbsKind<Name>` / `BreadcrumbsFile` / `BreadcrumbsFolder` /
+  `BreadcrumbsSep` groups in `lua/macchiato/init.lua`.

@@ -53,16 +53,25 @@ pack/dev/start/<name>/
   after startup. The entry file must not clobber an earlier user `setup()`
   call (config `plugin/` files source before package plugin files): keep a
   module-level `configured` flag and only apply defaults if unset.
-- One `augroup` per plugin (`clear = true`), one extmark `namespace` per
-  concern, named after the plugin.
+- One main `augroup` per plugin (`clear = true`) named after the plugin;
+  plugin-prefixed per-buffer child augroups (`<plugin><bufnr>`) are fine
+  when a buffer-scoped autocmd lifecycle needs them, provided each child
+  group is deleted on its buffer's teardown path. One extmark `namespace`
+  per concern, named after the plugin.
 - Every `uv` timer is stopped and closed on all exit paths; every autocmd,
   extmark, and window the plugin creates has a cleanup path (LspDetach,
   BufWipeout, WinClosed as applicable).
 - Highlight groups are defined with `default = true` and documented in the
-  work item, so `lua/macchiato/init.lua` can override them later.
+  work item, so `lua/macchiato/init.lua` can override them later. Exception:
+  an hl override passed explicitly to `setup()` must be applied without
+  `default` — the entry file has already defined the group as a default by
+  then, and a default link never overrides an existing group.
 - No global keymaps. User commands yes; suggested global keymaps are listed
   in the work item and added to `plugin/keymaps.lua` on `main` after merge.
-  Buffer-local keymaps inside plugin-owned UI are fine.
+  Buffer-local keymaps inside plugin-owned UI are fine; buffer-local
+  keymaps temporarily installed on a REAL user buffer are allowed only if
+  colliding pre-existing maps are snapshotted and restored on every exit
+  path.
 
 ### Testing
 

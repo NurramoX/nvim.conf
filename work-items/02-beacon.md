@@ -33,9 +33,18 @@ require("beacon").setup {
 }
 ```
 
+`setup` validates its opts and rejects degenerate fade values (`frequency
+< 1`, `interval < 1`, negative or fractional numbers): `frequency <= 0`
+makes the fade non-terminating and `interval = 0` turns the uv timer into
+a one-shot — both leak the float and the timer. A rejected setup leaves
+the previous config untouched.
+
 Highlight group: `BeaconFlash`, defined with `default = true` and
 `bg = "#c43963"` (the group must define a bg — the flash IS the float's
-background; a fg-only group renders nothing).
+background; a fg-only group renders nothing). A `ColorScheme` autocmd
+re-applies the default: `:colorscheme` wipes user groups, and a bg-less
+group would make every later flash invisible; `default = true` still lets
+user/colorscheme overrides win.
 
 ## Files
 
@@ -71,9 +80,13 @@ pack/dev/start/beacon/
   and close the timer too** — lspsaga only returns, leaving the timer firing
   every 60ms forever if something closed the float externally. Guard
   `timer:close()` with `not timer:is_closing()` (double-close raises).
-- **State**: module-level `{ win, timer }` for the active flash; cancel it
-  before starting a new one. Per-window cache: Lua table keyed by winid
-  holding `{ line, buf }`, entries dropped on `WinClosed`.
+- **State**: module-level `{ win, timer }` handle for the active flash;
+  cancel it before starting a new one. Per-window cache: Lua table keyed by
+  winid holding `{ line, buf }`, entries dropped on `WinClosed` — which
+  also sweeps entries for dead winids, since WinClosed does not fire for
+  windows closed inside another non-nested autocmd.
+- **Float buffer marker**: `filetype = "beacon"` on the scratch buffer, as
+  a hook for tests and statusline exclusions.
 - **Anchor window closing mid-fade is safe**: a `relative="win"` float
   outlives its anchor window; the validity check covers the float itself.
 - **Transparent background note**: the user's colorscheme has `Normal` bg
@@ -101,11 +114,13 @@ pack/dev/start/beacon/
 ## Tests
 
 Pure: width computation ("", "abc", multibyte with expected display width,
-empty-line policy 1), fade math (`ticks_to_close(7, 0) == 15`,
-`(100, 0) == 1`, `(7, 90) == 2`), big-jump predicate truth table (nil cache,
-buffer-change reset). Headless e2e via `nvim -l`: flash() then wait for
-self-close and assert timer `is_closing()`; external-close leak regression;
-overlap cancellation; empty-line no-error. Trigger e2e via the RPC pattern
+empty-line policy 1), big-jump predicate truth table (nil cache,
+buffer-change reset), config validation rejections. Headless e2e via
+`nvim -l`: flash() then wait for self-close and assert timer
+`is_closing()` plus a fade-duration window (~840ms at defaults — this
+covers the fade math; no standalone tick-count helper); external-close
+leak regression; overlap cancellation; empty-line no-error; ColorScheme
+re-applying the default highlight. Trigger e2e via the RPC pattern
 from the research brief (`nvim --headless --listen` driven by `nvim_input`)
 for `100G` / `j` / `<C-o>` if practical; otherwise cover trigger logic
 through the pure predicate + `nvim_exec_autocmds`.
