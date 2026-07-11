@@ -79,7 +79,12 @@ function M.flash(win)
     local row = api.nvim_win_get_cursor(win)[1]
     local buf = api.nvim_win_get_buf(win)
     local line = api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
-    local width = M.compute_width(line, api.nvim_win_get_width(win))
+    -- strdisplaywidth resolves tabs against the current buffer's 'tabstop';
+    -- for the manual flash(win) path that buffer is not necessarily the
+    -- target's, so measure inside the target window's context
+    local width = api.nvim_win_call(win, function()
+        return M.compute_width(line, api.nvim_win_get_width(win))
+    end)
 
     local fbuf = api.nvim_create_buf(false, true)
     -- scratch buffers default to bufhidden = "hide": without "wipe" every
@@ -182,6 +187,14 @@ function M.setup(opts)
         desc = "Drop the closed window's last-position cache entry",
         callback = function(ev)
             cache[tonumber(ev.match)] = nil
+            -- WinClosed does not fire for windows closed inside another
+            -- non-nested autocmd; sweep dead entries so the cache stays
+            -- bounded over long sessions
+            for w in pairs(cache) do
+                if not api.nvim_win_is_valid(w) then
+                    cache[w] = nil
+                end
+            end
         end,
     })
     api.nvim_create_autocmd("ColorScheme", {

@@ -6,8 +6,15 @@
 local src = debug.getinfo(1, "S").source:sub(2)
 local root = vim.fs.dirname(vim.fs.dirname(assert(vim.uv.fs_realpath(src))))
 
+local job
+
 local function fail(msg)
     io.stderr:write("FAIL - " .. msg .. "\n")
+    -- os.exit skips the jobstop at the end of the script; without this the
+    -- headless --listen child outlives every failing run
+    if job and job > 0 then
+        vim.fn.jobstop(job)
+    end
     os.exit(1)
 end
 
@@ -36,7 +43,7 @@ end
 vim.fn.writefile(lines2, tmp .. "/two.txt")
 
 local addr = tmp .. "/beacon.sock"
-local job = vim.fn.jobstart({
+job = vim.fn.jobstart({
     "nvim", "--headless", "--clean",
     "--listen", addr,
     "--cmd", "set runtimepath^=" .. root,

@@ -210,4 +210,33 @@ check(beacon._cache()[wsplit] ~= nil, "cache seeded for the split window")
 api.nvim_win_close(wsplit, true)
 check(beacon._cache()[wsplit] == nil, "WinClosed evicts the window's cache entry")
 
+-- entries for windows that died without a WinClosed event (closed from a
+-- non-nested autocmd) are swept on the next WinClosed
+beacon._cache()[99999] = { line = 1, buf = 1 }
+local wtmp = api.nvim_open_win(other, false, { split = "below", win = main })
+api.nvim_win_close(wtmp, true)
+check(beacon._cache()[99999] == nil, "WinClosed sweeps dead cache entries")
+
+-- 10. manual flash(win) measures width in the TARGET window's context:
+-- 'tabstop' is buffer-local and tabs render per that buffer, not per the
+-- buffer the caller happens to be in
+local tabbuf = api.nvim_create_buf(false, true)
+api.nvim_buf_set_lines(tabbuf, 0, -1, false, { "\tabc" })
+vim.bo[tabbuf].tabstop = 4
+vim.bo[other].tabstop = 8
+local tabwin = api.nvim_open_win(tabbuf, false, { split = "below", win = main })
+api.nvim_win_set_cursor(tabwin, { 1, 0 })
+beacon.flash(tabwin)
+local wt = select(1, beacon._active())
+check(api.nvim_win_get_config(wt).width == 7,
+    "width uses the target buffer's tabstop (tab=4 -> 7 cells, not 11)")
+settle()
+api.nvim_win_close(tabwin, true)
+
+-- 11. :colorscheme wipes user highlight groups; the ColorScheme autocmd
+-- re-applies the default so later flashes stay visible
+vim.cmd.colorscheme("blue")
+local hl = api.nvim_get_hl(0, { name = "BeaconFlash" })
+check(hl.bg == 0xc43963, "ColorScheme re-applies the default BeaconFlash bg")
+
 print("flash_spec: all ok")
