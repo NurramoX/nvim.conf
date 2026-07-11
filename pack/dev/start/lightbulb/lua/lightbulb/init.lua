@@ -84,6 +84,10 @@ function M.clear(buf)
     if api.nvim_buf_is_valid(buf) then
         api.nvim_buf_clear_namespace(buf, M.ns, 0, -1)
     end
+    local st = buffers[buf]
+    if st then
+        st.row = nil
+    end
 end
 
 --- Render the bulb at a 0-based row. Clamped and pcall'd: the buffer can
@@ -108,7 +112,11 @@ function M.render(buf, row)
         mark.virt_text = { { config.icon, config.hl } }
         mark.virt_text_pos = "eol"
     end
-    pcall(api.nvim_buf_set_extmark, buf, M.ns, row, 0, mark)
+    local ok = pcall(api.nvim_buf_set_extmark, buf, M.ns, row, 0, mark)
+    local st = buffers[buf]
+    if ok and st then
+        st.row = row
+    end
 end
 
 local function ensure_timer()
@@ -241,7 +249,13 @@ local function on_cursor_moved(buf)
     if not st then
         return
     end
-    M.clear(buf)
+    -- the instant pre-debounce clear applies only when the ROW changed:
+    -- column motion inside the rendered row must not blink the bulb; the
+    -- debounced re-request still corrects it if the new column's actions
+    -- differ (render replaces the extmark in one step, no flicker)
+    if st.row ~= nil and st.row ~= api.nvim_win_get_cursor(0)[1] - 1 then
+        M.clear(buf)
+    end
     invalidate(buf)
     -- captured so the scheduled closure can tell whether an interrupt or a
     -- newer cursor move invalidated it between timer expiry and its turn on

@@ -21,7 +21,8 @@ local kind_table = kinds.defaults
 local configured = false
 local enabled = false
 
--- cache[bufnr] = { client_id, symbols = <raw result> | nil, timer = uv_timer | nil }
+-- cache[bufnr] = { client_id, symbols = <raw result> | nil,
+--   timer = uv_timer | nil, retries = n | nil, succeeded = true | nil }
 local cache = {}
 
 local function buf_group(buf)
@@ -98,6 +99,12 @@ local function render_current(buf)
     end
 end
 
+-- Bounded warm-up: how many error/empty responses to retry through before
+-- accepting that a never-edited buffer has no symbols.
+local WARMUP_RETRIES = 5
+
+local schedule_refresh
+
 local function request(buf)
     local entry = cache[buf]
     if not enabled or entry == nil then
@@ -109,12 +116,6 @@ local function request(buf)
     end
     client:request(METHOD, { textDocument = vim.lsp.util.make_text_document_params(buf) },
         function(err, result, ctx)
-            -- Stale-while-revalidate applies to errors only; a successful
-            -- null result is the LSP shape for "no symbols" and must clear
-            -- the cached tree, or deleted symbols linger forever.
-            if err ~= nil then
-                return
-            end
             if not enabled or not vim.api.nvim_buf_is_loaded(ctx.bufnr) then
                 return
             end
@@ -122,8 +123,30 @@ local function request(buf)
             if e == nil then
                 return
             end
+            -- Servers answer documentSymbol with errors or null/empty while
+            -- still indexing a freshly opened file, and without an edit no
+            -- didChange ever triggers another request — retry a bounded
+            -- number of times until the first real tree arrives.
+            local function retry_warmup()
+                if not e.succeeded and (e.retries or 0) < WARMUP_RETRIES then
+                    e.retries = (e.retries or 0) + 1
+                    schedule_refresh(ctx.bufnr)
+                end
+            end
+            -- Stale-while-revalidate applies to errors only; a successful
+            -- null result is the LSP shape for "no symbols" and must clear
+            -- the cached tree, or deleted symbols linger forever.
+            if err ~= nil then
+                retry_warmup()
+                return
+            end
             if result == nil or result == vim.NIL then
                 result = {}
+            end
+            if result[1] ~= nil then
+                e.succeeded = true
+            else
+                retry_warmup()
             end
             e.symbols = result
             render_current(ctx.bufnr)
@@ -145,7 +168,8 @@ end
 
 -- One-shot debounce per buffer. No pending flag: a new didChange replaces
 -- the timer, and an in-flight request never blocks future refreshes.
-local function schedule_refresh(buf)
+-- (Forward-declared: the request handler's warm-up retry needs it.)
+function schedule_refresh(buf)
     local entry = cache[buf]
     if entry == nil then
         return
@@ -215,6 +239,9 @@ local function attach_buffer(buf, client)
             end
         end,
     })
+    -- paint the file segment immediately; the symbol chain follows as soon
+    -- as the first documentSymbol response lands
+    render_current(buf)
     request(buf)
 end
 

@@ -8,12 +8,15 @@ against native Neovim 0.12 APIs. Shared rules: see [README.md](README.md).
 
 - On `LspAttach` of a client supporting `textDocument/codeAction` (and not
   ignored by config), arm a per-buffer `CursorMoved` autocmd.
-- On cursor move: immediately clear any rendered bulb, then after a debounce
-  request code actions for the cursor line from all supporting clients.
-  If any client returns a non-empty result, render the bulb on that line.
+- On cursor move: if the cursor changed ROW, immediately clear any rendered
+  bulb; column motion inside the rendered row keeps the bulb (no blink).
+  Then after a debounce request code actions for the cursor position from
+  all supporting clients. If any client returns a non-empty result, render
+  the bulb on that line — the render replaces the extmark in one step, so
+  same-row refreshes never flicker.
 - The bulb renders as an extmark sign (`sign_text`), optionally also as
   end-of-line virtual text. No legacy `sign_define`/`sign_place`.
-- Clears on: cursor move (instantly, pre-debounce), empty results,
+- Clears on: row change (instantly, pre-debounce), empty results,
   `InsertEnter`, `BufLeave`, and final `LspDetach`.
 - Tear down per-buffer autocmds only when the **last** supporting client
   detaches; clear the namespace on that teardown too.

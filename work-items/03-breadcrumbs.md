@@ -8,8 +8,12 @@ reimplemented minimally. Shared rules: see [README.md](README.md).
 
 - On `LspAttach`: if a cache entry for the buffer exists, bail (first
   documentSymbol-capable client wins; record its `client_id`). Otherwise
-  request `textDocument/documentSymbol`, cache the result, render, and arm
-  per-buffer autocmds.
+  arm per-buffer autocmds, **render immediately** (the file segment paints
+  before any response), and request `textDocument/documentSymbol`.
+  Warm-up: servers answer that first request with errors or null/empty
+  while still indexing, and without an edit no didChange ever re-triggers —
+  retry through error/empty responses (debounced, at most 5 times) until
+  the first non-empty tree arrives; stop retrying after the first success.
 - Refresh: buffer-local `LspNotify` autocmd filtered to
   `args.data.method == "textDocument/didChange"` **and**
   `args.data.client_id == cached client_id`, debounced 500ms (one-shot uv

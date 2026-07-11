@@ -62,7 +62,10 @@ end
 -- Returns (cmd, counts, state). state.symbols (initially `symbols`) is
 -- served for every documentSymbol request — mutate it to change later
 -- responses; counts.documentSymbol increments per request.
-function M.mock_server(symbols)
+-- opts.respond: fun(n) -> (err, result) overriding the nth response;
+-- opts.delay: ms to defer each documentSymbol reply.
+function M.mock_server(symbols, opts)
+    opts = opts or {}
     local counts = { documentSymbol = 0 }
     local state = { symbols = symbols }
     local function cmd(dispatchers)
@@ -82,9 +85,19 @@ function M.mock_server(symbols)
                 end)
             elseif method == "textDocument/documentSymbol" then
                 counts.documentSymbol = counts.documentSymbol + 1
-                vim.schedule(function()
-                    handler(nil, state.symbols)
-                end)
+                local n = counts.documentSymbol
+                local function reply()
+                    if opts.respond then
+                        handler(opts.respond(n))
+                    else
+                        handler(nil, state.symbols)
+                    end
+                end
+                if opts.delay then
+                    vim.defer_fn(reply, opts.delay)
+                else
+                    vim.schedule(reply)
+                end
             elseif method == "shutdown" then
                 vim.schedule(function()
                     handler(nil, nil)
