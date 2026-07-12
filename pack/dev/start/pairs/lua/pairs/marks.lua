@@ -3,6 +3,9 @@ local config = require("pairs.config")
 local M = {}
 
 M.ns = vim.api.nvim_create_namespace("pairs")
+-- Un-expand records get their own namespace: closer_at prunes unknown ids
+-- in M.ns, and the contract wants one namespace per concern.
+M.ns_rec = vim.api.nvim_create_namespace("pairs.records")
 
 -- Closer-length side tables and pending expectations, per buffer.
 -- closers[buf][mark_id] = close string; pending[buf] = expectation list;
@@ -44,13 +47,37 @@ local function text_at(buf, row0, col, expected)
     return line ~= nil and line:sub(col + 1, col + #expected) == expected
 end
 
+-- A close expectation is satisfied only when the closer text sits at the
+-- predicted position AND the rest of the line equals the snapshot taken at
+-- emission time. Text alone is not enough: mid-emission (opener inserted,
+-- closer not yet) a pre-existing identical char at the predicted position
+-- would false-match; the tail comparison cannot pass until the closer has
+-- actually been inserted, because insertion shifts the old tail right.
+local function close_expectation_met(buf, e)
+    if not text_at(buf, e.row0, e.col, e.close) then
+        return false
+    end
+    local line = line_at(buf, e.row0)
+    return line ~= nil and line:sub(e.col + #e.close + 1) == e.rest
+end
+
 -- The single source of truth for "is there an auto-inserted closer starting
 -- exactly at (row0, col)". Pending expectations count: right after a pair is
 -- typed, the mark may not be placed yet, but the closer is just as much ours.
 function M.closer_at(buf, row0, col)
-    for _, e in ipairs(pending[buf] or {}) do
+    for i, e in ipairs(pending[buf] or {}) do
         if e.kind == "close" and e.row0 == row0 and e.col == col
-            and text_at(buf, row0, col, e.close) then
+            and close_expectation_met(buf, e) then
+            -- Promote: the state is verified right now, but keys still in
+            -- the typeahead (e.g. the <CR> of `{<CR>` typed as one batch)
+            -- may move the closer before any autocmd hook fires — solidify
+            -- while the prediction holds. place() is pcall-guarded, so a
+            -- textlocked caller just keeps the pending handle.
+            local id = M.place(buf, e.row0, e.col, e.close)
+            if id then
+                table.remove(pending[buf], i)
+                return e.close, { id = id }
+            end
             return e.close, { pending = e }
         end
     end
@@ -91,9 +118,12 @@ function M.consume(buf, handle)
     end
 end
 
-function M.expect_close(buf, row0, col, close)
+function M.expect_close(buf, row0, col, close, rest)
     pending[buf] = pending[buf] or {}
-    table.insert(pending[buf], { kind = "close", row0 = row0, col = col, close = close, events = 0 })
+    table.insert(pending[buf], {
+        kind = "close", row0 = row0, col = col, close = close,
+        rest = rest or "", events = 0,
+    })
     vim.schedule(function()
         if vim.api.nvim_buf_is_valid(buf) then
             M.check(buf)
@@ -119,8 +149,8 @@ local function add_record(buf, rec)
     table.insert(records[buf], rec)
     if #records[buf] > MAX_RECORDS then
         local old = table.remove(records[buf], 1)
-        vim.api.nvim_buf_del_extmark(buf, M.ns, old.open_id)
-        vim.api.nvim_buf_del_extmark(buf, M.ns, old.close_id)
+        vim.api.nvim_buf_del_extmark(buf, M.ns_rec, old.open_id)
+        vim.api.nvim_buf_del_extmark(buf, M.ns_rec, old.close_id)
     end
 end
 
@@ -139,14 +169,14 @@ local function try_consume_expand(buf, e)
         return false
     end
     local open_col = #open_line - #e.open
-    local open_id = vim.api.nvim_buf_set_extmark(buf, M.ns, e.row0, open_col, {
+    local open_id = vim.api.nvim_buf_set_extmark(buf, M.ns_rec, e.row0, open_col, {
         end_row = e.row0,
         end_col = #open_line,
         right_gravity = false,
         end_right_gravity = false,
         invalidate = true,
     })
-    local close_id = vim.api.nvim_buf_set_extmark(buf, M.ns, e.row0 + 2, #indent, {
+    local close_id = vim.api.nvim_buf_set_extmark(buf, M.ns_rec, e.row0 + 2, #indent, {
         end_row = e.row0 + 2,
         end_col = #indent + #e.close,
         right_gravity = false,
@@ -174,7 +204,7 @@ function M.check(buf)
         local e = list[i]
         local done = false
         if e.kind == "close" then
-            if text_at(buf, e.row0, e.col, e.close) then
+            if close_expectation_met(buf, e) then
                 done = pcall(M.place, buf, e.row0, e.col, e.close) ~= false
             end
         else
@@ -195,13 +225,26 @@ function M.drop_pending(buf)
     -- text change of the session.
     M.check(buf)
     pending[buf] = nil
+    -- Sweep invalidated closer marks; closer_at only prunes the exact
+    -- position it is asked about, so bulk deletions would otherwise leak
+    -- side-table entries.
+    local known = closers[buf]
+    if known then
+        for id in pairs(known) do
+            local pos = vim.api.nvim_buf_get_extmark_by_id(buf, M.ns, id, { details = true })
+            if #pos == 0 or (pos[3] and pos[3].invalid) then
+                vim.api.nvim_buf_del_extmark(buf, M.ns, id)
+                known[id] = nil
+            end
+        end
+    end
 end
 
 -- Un-expand support -------------------------------------------------------
 
 local function record_state(buf, rec)
-    local open_pos = vim.api.nvim_buf_get_extmark_by_id(buf, M.ns, rec.open_id, { details = true })
-    local close_pos = vim.api.nvim_buf_get_extmark_by_id(buf, M.ns, rec.close_id, { details = true })
+    local open_pos = vim.api.nvim_buf_get_extmark_by_id(buf, M.ns_rec, rec.open_id, { details = true })
+    local close_pos = vim.api.nvim_buf_get_extmark_by_id(buf, M.ns_rec, rec.close_id, { details = true })
     if #open_pos == 0 or #close_pos == 0
         or (open_pos[3] and open_pos[3].invalid)
         or (close_pos[3] and close_pos[3].invalid) then
@@ -219,6 +262,12 @@ local function record_state(buf, rec)
     if not text_at(buf, orow, ocol, rec.open) or not text_at(buf, crow, ccol, rec.close) then
         return nil
     end
+    -- Anything but indent before the closer means the user edited the close
+    -- line; collapsing would splice their text away.
+    local close_line = line_at(buf, crow)
+    if close_line:sub(1, ccol):match("^%s*$") == nil then
+        return nil
+    end
     return { orow = orow, ocol = ocol, crow = crow, ccol = ccol }
 end
 
@@ -230,8 +279,8 @@ local function drop_record(buf, rec)
             break
         end
     end
-    vim.api.nvim_buf_del_extmark(buf, M.ns, rec.open_id)
-    vim.api.nvim_buf_del_extmark(buf, M.ns, rec.close_id)
+    vim.api.nvim_buf_del_extmark(buf, M.ns_rec, rec.open_id)
+    vim.api.nvim_buf_del_extmark(buf, M.ns_rec, rec.close_id)
 end
 
 -- True when the cursor sits on the still-empty middle line of a tracked
@@ -253,6 +302,10 @@ function M.unexpand(buf, row0)
     end
     local open_line = line_at(buf, st.orow)
     local close_line = line_at(buf, st.crow)
+    -- set_lines relocates rather than invalidates the closer's own mark;
+    -- retire it explicitly so the re-place below cannot double-mark.
+    local _, handle = M.closer_at(buf, st.crow, st.ccol)
+    M.consume(buf, handle)
     local new_line = open_line .. close_line:sub(st.ccol + 1)
     vim.api.nvim_buf_set_lines(buf, st.orow, st.crow + 1, false, { new_line })
     vim.api.nvim_win_set_cursor(0, { st.orow + 1, #open_line })

@@ -38,11 +38,21 @@ local function parser_for(ctx)
         local ok, parser = pcall(vim.treesitter.get_parser, ctx.buf)
         ctx._parser = ok and parser or false
         if ctx._parser then
-            pcall(ctx._parser.parse, ctx._parser)
+            -- A ranged parse is what makes the parser create injected child
+            -- trees for that range; parse() with no range never does.
+            local r = ctx.row - 1
+            pcall(ctx._parser.parse, ctx._parser, { r, 0, r, math.max(#ctx.line, 1) })
         end
     end
     return ctx._parser or nil
 end
+
+-- Sub-languages that are injection technicalities, not filetypes a pair
+-- would be configured for.
+local LANG_ALIAS = {
+    markdown_inline = "markdown",
+    luadoc = "lua",
+}
 
 -- Language at the cursor, injection-aware: a lua fence inside markdown
 -- resolves to lua. Falls back to the buffer filetype.
@@ -56,6 +66,7 @@ function M.lang(ctx)
                 local ok, ltree = pcall(parser.language_for_range, parser, { r, c, r, c })
                 if ok and ltree then
                     lang = ltree:lang()
+                    lang = LANG_ALIAS[lang] or lang
                 end
             end
         end
@@ -97,8 +108,13 @@ local function whitelist_ok(ctx, pair)
     return ctx.next_char:match(pattern) ~= nil
 end
 
+local function is_word(ch)
+    -- charclass is multibyte-aware where Lua's %w is byte-bound ASCII.
+    return ch ~= "" and vim.fn.charclass(ch) == 2
+end
+
 local function alpha_blocked(ctx)
-    return ctx.prev_char:match("[%w_]") ~= nil or ctx.next_char:match("[%w_]") ~= nil
+    return is_word(ctx.prev_char) or is_word(ctx.next_char)
 end
 
 function M.in_string_or_comment(ctx)

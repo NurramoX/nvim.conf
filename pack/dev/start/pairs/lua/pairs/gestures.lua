@@ -8,6 +8,16 @@ local wrap_ns = vim.api.nvim_create_namespace("pairs.fastwrap")
 
 local HINTS = "qwertasdfgzxcvbyuiophjklnm"
 
+-- \k-based word runs: iskeyword- and multibyte-aware where Lua's %w is
+-- byte-bound ASCII.
+local WORD_HEAD = [[^\%(\k\@!\S\)*\k\+]]
+local WORD_TAIL = [[\%(\k\@!\S\)*\k\+$]]
+
+local function word_run_head(s)
+    local m = vim.fn.matchstr(s, WORD_HEAD)
+    return m ~= "" and m or nil
+end
+
 local function disabled()
     if vim.g.pairs_disable or vim.b.pairs_disable then
         return true
@@ -132,7 +142,7 @@ local function unit_after(ctx, line, pos)
             return e and (#blanks + e) or nil
         end
     end
-    local tok = rest:match("^[^%w_%s]*[%w_]+") or rest:match("^[^%s]+")
+    local tok = word_run_head(rest) or rest:match("^[^%s]+")
     if tok then
         return #blanks + #tok
     end
@@ -179,7 +189,10 @@ local function unit_before(ctx, line, ccol, close)
     if ge == #core then
         return #blanks + (ge - gs + 1)
     end
-    local tok = core:match("[^%w_%s]*[%w_]+$") or core:match("[^%s]+$")
+    local tok = vim.fn.matchstr(core, WORD_TAIL)
+    if tok == "" then
+        tok = core:match("[^%s]+$")
+    end
     if not tok then
         return nil
     end
@@ -276,14 +289,14 @@ local function wrap_sites(ctx)
             table.insert(sites, col)
         end
     end
-    local i = ctx.col + 1
+    local i = ctx.col
     while true do
-        local s, e = ctx.line:find("[%w_]+", i)
-        if not s then
+        local m = vim.fn.matchstrpos(ctx.line, [[\k\+]], i)
+        if m[2] < 0 then
             break
         end
-        add(e)
-        i = e + 1
+        add(m[3])
+        i = m[3]
     end
     for _, pair in ipairs(active_pairs(ctx)) do
         local from = ctx.col + 1
@@ -321,6 +334,13 @@ function M.fastwrap()
     local close = pending_close or opener.close
 
     local sites = wrap_sites(ctx)
+    if pending_close then
+        -- Sites inside (or splitting) the pending closer's own text would
+        -- corrupt the buffer when the closer is moved onto them.
+        sites = vim.tbl_filter(function(col)
+            return col >= ctx.col + #close
+        end, sites)
+    end
     if #sites == 0 then
         return
     end

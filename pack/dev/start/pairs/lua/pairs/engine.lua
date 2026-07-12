@@ -28,6 +28,12 @@ local function disabled()
     if vim.g.pairs_disable or vim.b.pairs_disable then
         return true
     end
+    -- Insert-mode mappings are live in Replace mode too, where emitted
+    -- multi-key sequences overwrite or restore neighbors instead of
+    -- inserting/deleting.
+    if vim.api.nvim_get_mode().mode:sub(1, 1) == "R" then
+        return true
+    end
     return vim.bo.buftype == "prompt" or vim.bo.filetype == "TelescopePrompt"
 end
 
@@ -45,7 +51,7 @@ local function open_completes(ctx, pair, key)
 end
 
 local function emit_open(ctx, pair, key)
-    marks.expect_close(ctx.buf, ctx.row - 1, ctx.col + #key, pair.close)
+    marks.expect_close(ctx.buf, ctx.row - 1, ctx.col + #key, pair.close, ctx.after)
     return key .. pair.close .. K.left:rep(chars(pair.close))
 end
 
@@ -53,7 +59,8 @@ end
 -- longer pair's, in place.
 local function emit_upgrade(ctx, pair, key, old_close, handle)
     marks.consume(ctx.buf, handle)
-    marks.expect_close(ctx.buf, ctx.row - 1, ctx.col + #key, pair.close)
+    marks.expect_close(ctx.buf, ctx.row - 1, ctx.col + #key, pair.close,
+        ctx.after:sub(#old_close + 1))
     return key .. K.del:rep(chars(old_close)) .. pair.close .. K.left:rep(chars(pair.close))
 end
 
@@ -82,7 +89,13 @@ function M.on_key(key)
     end
 
     for _, pair in ipairs(candidates) do
-        if open_completes(ctx, pair, key)
+        -- A fresh pair's own opener is not the head of a longer open:
+        -- at marked `[[|]]`, a further `[` nests instead of re-matching
+        -- `[[` through the existing text.
+        local borrows_fresh_open = close and #pair.open > 1
+            and ctx.before:sub(-#pair.open) == pair.open
+        if not borrows_fresh_open
+            and open_completes(ctx, pair, key)
             and gates.pair_active(ctx, pair)
             and gates.allow_open(ctx, pair) then
             return emit_open(ctx, pair, key)
@@ -206,7 +219,13 @@ local function wipe(ctx, region_chars, region_bytes, native)
             break
         end
         if budget[pair] == nil then
-            budget[pair] = count_plain(region, pair.open) - count_plain(region, pair.close)
+            if pair.open == pair.close then
+                -- Symmetric pairs can't be counted open-minus-close; an odd
+                -- occurrence count means one unmatched opener in the region.
+                budget[pair] = count_plain(region, pair.open) % 2
+            else
+                budget[pair] = count_plain(region, pair.open) - count_plain(region, pair.close)
+            end
         end
         if budget[pair] <= 0 then
             break
@@ -250,7 +269,7 @@ local GUARD = {
     lazyredraw = true,
 }
 
-local function guard_options()
+local function guard_options(buf)
     for opt, val in pairs(GUARD) do
         if saved[opt] == nil then
             saved[opt] = vim.o[opt]
@@ -263,6 +282,11 @@ local function guard_options()
                 vim.o[opt] = saved[opt]
                 saved[opt] = nil
             end
+        end
+        -- The guard also suppressed the plugin's own InsertLeave*-driven
+        -- expectation upkeep; settle it here instead.
+        if vim.api.nvim_buf_is_valid(buf) then
+            marks.check(buf)
         end
     end)
 end
@@ -278,7 +302,7 @@ function M.cr()
     end
     local row0 = ctx.row - 1
     local was_marked = marks.closer_at(ctx.buf, row0, ctx.col) ~= nil
-    guard_options()
+    guard_options(ctx.buf)
     marks.expect_expand(ctx.buf, row0, pair.open, pair.close, was_marked)
     return K.cr_expand
 end

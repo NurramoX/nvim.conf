@@ -8,12 +8,22 @@ local M = {}
 local configured = false
 local owned = {}
 
+local function user_mapped(lhs)
+    local dict = vim.fn.maparg(lhs, "i", false, true)
+    if next(dict) == nil then
+        return false
+    end
+    -- Nvim ships default insert-mode maps for <C-w>/<C-u> (:h i_CTRL-W-default);
+    -- those are fair game, only real user mappings are.
+    return not (dict.desc or ""):match("^:help i_CTRL%-.%-default$")
+end
+
 local function map_once(lhs, fn, desc)
     if owned[lhs] then
         return
     end
     -- Mechanism keys never clobber a pre-existing user mapping.
-    if vim.fn.maparg(lhs, "i") ~= "" then
+    if user_mapped(lhs) then
         return
     end
     vim.keymap.set("i", lhs, fn, { expr = true, replace_keycodes = false, desc = desc })
