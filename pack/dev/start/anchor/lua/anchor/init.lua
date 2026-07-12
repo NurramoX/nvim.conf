@@ -62,6 +62,21 @@ local function ensure_parsers()
     end
 end
 
+-- Groups ship as defaults so lua/macchiato/init.lua can restyle them
+-- post-merge; @anchor.template is deliberately empty — the tint hook.
+local function define_highlights()
+    local function hl(name, val)
+        val.default = true
+        vim.api.nvim_set_hl(0, name, val)
+    end
+    hl("AnchorDocLine", { link = "WinSeparator" })
+    hl("AnchorTopKey", { link = "Title" })
+    hl("AnchorFootgun", { link = "DiagnosticUnderlineWarn" })
+    hl("AnchorHint", { link = "LspInlayHint" })
+    hl("AnchorHintMissing", { link = "DiagnosticVirtualTextWarn" })
+    vim.api.nvim_set_hl(0, "@anchor.template", { default = true })
+end
+
 local function wire()
     if wired then
         return
@@ -70,6 +85,12 @@ local function wire()
 
     M.augroup = vim.api.nvim_create_augroup("anchor", { clear = true })
 
+    define_highlights()
+    vim.api.nvim_create_autocmd("ColorScheme", {
+        group = M.augroup,
+        callback = define_highlights,
+    })
+
     if M.config.detect then
         require("anchor.detect").wire()
     end
@@ -77,8 +98,9 @@ local function wire()
     vim.api.nvim_create_autocmd("FileType", {
         group = M.augroup,
         pattern = { "helm", "yaml", "yaml.helm-values" },
-        callback = function()
+        callback = function(args)
             ensure_parsers()
+            require("anchor.decor").attach(args.buf)
         end,
     })
 end
