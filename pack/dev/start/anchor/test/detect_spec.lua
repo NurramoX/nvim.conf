@@ -50,6 +50,10 @@ check(detect.template_chart_root("/repo/chart/charts/sub/templates/x.yaml", read
     == "/repo/chart/charts/sub", "subchart resolves to the innermost chart root")
 check(detect.template_chart_root("/repo/deco/templates/inner/templates/x.yaml", readable)
     == "/repo/deco", "outer split wins when the inner one has no Chart.yaml")
+fs["/repo/deco/templates/inner/Chart.yaml"] = true
+check(detect.template_chart_root("/repo/deco/templates/inner/templates/x.yaml", readable)
+    == "/repo/deco/templates/inner", "inner split wins once it has a Chart.yaml (rightmost-first)")
+fs["/repo/deco/templates/inner/Chart.yaml"] = nil
 check(detect.template_chart_root("/repo/nochart/templates/x.yaml", readable) == nil,
     "no Chart.yaml at any split → nil")
 

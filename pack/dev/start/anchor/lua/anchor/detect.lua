@@ -34,13 +34,14 @@ function M.template_chart_root(path, readable)
 end
 
 -- The filetype decision: "helm", "yaml.helm-values", or nil (fall through
--- to stock detection).
+-- to stock detection). Lowercase extensions only — the filetype.add
+-- pattern layer is lowercase, matching stock nvim's case-sensitivity.
 function M.classify(path, readable)
     readable = readable or default_readable
     local base = path:match("[^/]*$")
     if path:find("/templates/", 1, true) then
         local ext = base:match("%.([^.]+)$")
-        if ext and TEMPLATE_EXT[ext:lower()] and M.template_chart_root(path, readable) then
+        if ext and TEMPLATE_EXT[ext] and M.template_chart_root(path, readable) then
             return "helm"
         end
     end
