@@ -10,6 +10,7 @@ local ns = {
     footguns = vim.api.nvim_create_namespace("anchor.footguns"),
     topkeys = vim.api.nvim_create_namespace("anchor.topkeys"),
     template = vim.api.nvim_create_namespace("anchor.template"),
+    hints = vim.api.nvim_create_namespace("anchor.hints"),
 }
 M._ns = ns
 
@@ -276,6 +277,7 @@ function M.repaint(buf)
     end
     if helm_parser then
         paint_template_spans(buf, helm_parser)
+        require("anchor.values").paint(buf, helm_parser)
     end
 end
 

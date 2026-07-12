@@ -103,6 +103,37 @@ local function wire()
             require("anchor.decor").attach(args.buf)
         end,
     })
+
+    -- Writing any values file refreshes hints in every open template of
+    -- its chart on the next debounced repaint.
+    vim.api.nvim_create_autocmd("BufWritePost", {
+        group = M.augroup,
+        pattern = { "values*.yaml", "values*.yml" },
+        callback = function(args)
+            local file = vim.fs.normalize(args.match)
+            local dir = file:match("^(.*)/[^/]*$")
+            if dir then
+                require("anchor.values").invalidate(dir)
+            end
+            local decor = require("anchor.decor")
+            for buf in pairs(decor._buffers) do
+                if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == "helm" then
+                    decor.schedule(buf)
+                end
+            end
+        end,
+    })
+
+    vim.api.nvim_create_user_command("HelmValues", function()
+        M.config.hints.enabled = not M.config.hints.enabled
+        local decor = require("anchor.decor")
+        for buf in pairs(decor._buffers) do
+            if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == "helm" then
+                decor.repaint(buf)
+            end
+        end
+        vim.notify("anchor: values hints " .. (M.config.hints.enabled and "on" or "off"))
+    end, { desc = "Toggle inline values hints in helm buffers" })
 end
 
 -- The entry file calls this; it must not clobber an earlier user setup()
