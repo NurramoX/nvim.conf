@@ -128,5 +128,24 @@ preview.close()
 check(preview._get_state() == nil, "explicit close is idempotent and final")
 preview.close()
 
+-- regression: a slow chart's in-flight render must not land in the buffer
+-- after a retarget (state-identity guard; counters alone collide at 1)
+
+write_file(tmp .. "/chart/.slow", "")
+vim.cmd.edit(tmp .. "/chart/templates/deployment.yaml")
+vim.cmd.HelmPreview()
+vim.wait(120)
+vim.cmd.edit(tmp .. "/other/templates/cm.yaml")
+vim.cmd.HelmPreview()
+local fast = vim.wait(3000, function()
+    return preview_text():match("v: flag: true") ~= nil
+end, 20)
+check(fast, "retarget renders the fast chart while the slow one is in flight")
+vim.wait(1500)
+check(preview_text():match("v: flag: true") ~= nil
+    and preview_text():match("replicaCount") == nil,
+    "slow chart's late render is dropped, not written into the new preview")
+preview.close()
+
 vim.fn.delete(tmp, "rf")
 print("preview_spec: all passed")

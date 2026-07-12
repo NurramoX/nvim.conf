@@ -1,6 +1,10 @@
 #!/bin/sh
 # Fake helm for preview tests: deterministic output derived from the chart
 # so specs can assert argv passing and live refresh, no network, no helm.
+# A .slow marker in the chart simulates a big chart's render latency.
+if [ -f .slow ]; then
+    sleep 1
+fi
 if [ "${ANCHOR_TEST_HELM_FAIL:-}" = "1" ]; then
     echo "Error: YAML parse error on fake/templates/broken.yaml" >&2
     exit 1

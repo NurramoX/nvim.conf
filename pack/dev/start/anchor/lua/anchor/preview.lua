@@ -40,10 +40,16 @@ function M.render()
     if not state then
         return
     end
-    state.generation = state.generation + 1
-    local gen = state.generation
-    vim.system(state.args, { cwd = state.chart, text = true }, vim.schedule_wrap(function(out)
-        if not state or state.generation ~= gen or not vim.api.nvim_buf_is_valid(state.buf) then
+    -- The callback must verify the state INSTANCE, not just the counter: a
+    -- retarget replaces the singleton and the fresh counter collides at 1,
+    -- letting the old chart's late render land in the new chart's buffer.
+    -- Identity catches cross-instance staleness; the counter orders renders
+    -- within one instance.
+    local s = state
+    s.generation = s.generation + 1
+    local gen = s.generation
+    vim.system(s.args, { cwd = s.chart, text = true }, vim.schedule_wrap(function(out)
+        if state ~= s or s.generation ~= gen or not vim.api.nvim_buf_is_valid(s.buf) then
             return
         end
         local lines
@@ -54,15 +60,15 @@ function M.render()
             vim.list_extend(lines, vim.split(out.stderr or "", "\n"))
         end
         local cursor
-        if vim.api.nvim_win_is_valid(state.win) then
-            cursor = vim.api.nvim_win_get_cursor(state.win)
+        if vim.api.nvim_win_is_valid(s.win) then
+            cursor = vim.api.nvim_win_get_cursor(s.win)
         end
-        vim.bo[state.buf].modifiable = true
-        vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
-        vim.bo[state.buf].modifiable = false
-        if cursor and vim.api.nvim_win_is_valid(state.win) then
-            local count = vim.api.nvim_buf_line_count(state.buf)
-            pcall(vim.api.nvim_win_set_cursor, state.win, { math.min(cursor[1], count), cursor[2] })
+        vim.bo[s.buf].modifiable = true
+        vim.api.nvim_buf_set_lines(s.buf, 0, -1, false, lines)
+        vim.bo[s.buf].modifiable = false
+        if cursor and vim.api.nvim_win_is_valid(s.win) then
+            local count = vim.api.nvim_buf_line_count(s.buf)
+            pcall(vim.api.nvim_win_set_cursor, s.win, { math.min(cursor[1], count), cursor[2] })
         end
     end))
 end
