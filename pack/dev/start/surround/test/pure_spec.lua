@@ -117,4 +117,19 @@ set_lines({ 'say "hi" now' }) -- quotes 5 and 8
 r = find("q", ref(1, 6))
 check(r and r.left.from.col == 5 and r.right.from.col == 8, "q alias: finds the quotes")
 
+-- extend-neighborhood boundary: the cursor line has no match, so the search
+-- widens to n_lines. The reference must be re-projected into the widened
+-- neighborhood's coordinates or direction/covering tests read the wrong
+-- position (regression: cover_or_next used to reach backward here).
+set_lines({ "(target)", "cursor line" })
+check(find(")", ref(2, 3)) == nil, "cover_or_next does not reach the pair ABOVE the cursor")
+set_lines({ "(a)", "(b)", "", "(c)", "(d)" })
+r = find(")", ref(3, 1))
+check(r and r.left.from.line == 4, "cover_or_next picks the next pair forward across a blank line")
+r = find(")", ref(3, 1, { search_method = "cover_or_prev" }))
+check(r and r.left.from.line == 2, "cover_or_prev picks the previous pair backward")
+set_lines({ "x", "(a)", "(b)" })
+r = find(")", ref(1, 1, { n_times = 2 }))
+check(r and r.left.from.line == 3, "count selects the 2nd forward pair across the extend boundary")
+
 print("surround pure: all checks passed")

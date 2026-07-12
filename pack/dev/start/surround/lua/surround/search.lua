@@ -345,9 +345,13 @@ local function find_region_pair(surr_spec, opts)
             if n_lines == 0 or neigh.n_neighbors > 0 then
                 return {}
             end
+            -- Translate the reference span into the extended neighborhood's
+            -- coordinates: resolve it to a region on the OLD neighborhood
+            -- first, then re-project once `neigh` points at the new window.
+            local cur_reference_region = neigh.span_to_region(cur_reference_span)
             neigh = get_neighborhood(reference_region, n_lines)
             reference_span = neigh.region_to_span(reference_region)
-            cur_reference_span = neigh.region_to_span(neigh.span_to_region(cur_reference_span) or reference_region)
+            cur_reference_span = neigh.region_to_span(cur_reference_region)
             res = find_best_match(neigh, surr_spec, cur_reference_span, opts)
         end
         return res

@@ -154,6 +154,16 @@ scenario({ "'word'" }, 1, 3, "cs'\"", '"word"', "cs'\" swaps quotes")
 
 scenario({ "foo (bar) baz" }, 1, 0, "ds)", "foo bar baz", "ds) reaches forward (cover_or_next)")
 
+-- must NOT reach backward to a pair on the line above (extend-neighborhood
+-- coordinate regression: this used to silently mangle the line above)
+reset({ "(above)", "here" }, 2, 1)
+child_input("ds)")
+vim.wait(150)
+wait_true("ds) is a no-op when the only pair is above the cursor", [[
+    local l = T.lines()
+    return l[1] == "(above)" and l[2] == "here"
+]])
+
 -- multibyte (marks + region columns are byte-indexed) ----------------------
 
 scenario({ "café ör" }, 1, 0, "yss)", "(café ör)", "yss around a multibyte line (EOL byte col)")

@@ -159,6 +159,14 @@ function M.clear_flash()
     flash_buf = nil
 end
 
+-- Only tear down when the buffer being wiped is the one holding the flash;
+-- wiping an unrelated buffer must not cancel a pending flash elsewhere.
+function M.on_bufwipeout(buf)
+    if flash_buf == buf then
+        M.clear_flash()
+    end
+end
+
 -- Mark `text` (already inserted at 1-based line/col) for flashing.
 local function put_flash(text, line, col)
     if not config.options.highlight.enable or text == "" then
@@ -220,6 +228,9 @@ local function do_add(marks, surr)
     commit_flash()
 end
 
+-- Repeat the surrounding parts [count] times (2ysiw) -> ((word))). `did_count`
+-- guards the cached spec: on dot-repeat the same output table is reused, so
+-- without the flag `.` would :rep() it again and again.
 local function apply_count(surr)
     if surr.did_count then
         return

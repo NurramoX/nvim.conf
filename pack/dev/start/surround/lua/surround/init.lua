@@ -36,10 +36,16 @@ function M.setup(opts)
     map_plug()
 
     local group = vim.api.nvim_create_augroup("surround", { clear = true })
-    vim.api.nvim_create_autocmd({ "VimLeavePre", "BufWipeout" }, {
+    vim.api.nvim_create_autocmd("VimLeavePre", {
         group = group,
         callback = function()
             actions.clear_flash()
+        end,
+    })
+    vim.api.nvim_create_autocmd("BufWipeout", {
+        group = group,
+        callback = function(args)
+            actions.on_bufwipeout(args.buf)
         end,
     })
 
