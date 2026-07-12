@@ -124,6 +124,20 @@ local function wire()
         end,
     })
 
+    if M.config.lsp then
+        for _, server in ipairs({ "helm_ls", "yamlls" }) do
+            local ok, cfg = pcall(function()
+                return vim.lsp.config[server]
+            end)
+            local cmd = ok and cfg and cfg.cmd
+            if type(cmd) == "table" and vim.fn.executable(cmd[1]) == 1 then
+                vim.lsp.enable(server)
+            end
+        end
+    end
+
+    require("anchor.schema").wire(M.augroup)
+
     vim.api.nvim_create_user_command("HelmValues", function()
         M.config.hints.enabled = not M.config.hints.enabled
         local decor = require("anchor.decor")
