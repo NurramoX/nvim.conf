@@ -19,7 +19,7 @@ end
 local anchor = require("anchor")
 local preview = require("anchor.preview")
 
-anchor.setup({ preview = { debounce_ms = 30 } })
+anchor.setup({ preview = { debounce_ms = 30 }, lsp = false })
 
 -- pure: argv construction -------------------------------------------------------
 

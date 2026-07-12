@@ -19,7 +19,9 @@ end
 local anchor = require("anchor")
 local values = require("anchor.values")
 
-anchor.setup({})
+-- lsp = false: house rule, specs never spawn real servers (binaries may
+-- exist on this machine)
+anchor.setup({ lsp = false })
 
 -- render is pure regardless of parsers ----------------------------------------
 
@@ -165,10 +167,13 @@ check(#hint_marks() == 0, ":HelmValues off clears hints")
 vim.cmd.HelmValues()
 check(#hint_marks() == 3, ":HelmValues on repaints hints")
 
--- values write invalidates and refreshes ---------------------------------------------
+-- values write invalidates and refreshes — via a REAL :w so the watcher's
+-- autocmd pattern matching is exercised, not simulated
 
-write_file(tmp .. "/chart/values.yaml", "replicaCount: 7\nimage:\n  repository: nginx\n")
-vim.api.nvim_exec_autocmds("BufWritePost", { pattern = tmp .. "/chart/values.yaml" })
+vim.cmd.edit(tmp .. "/chart/values.yaml")
+check(vim.bo.filetype == "yaml.helm-values", "values buffer got the compound ft")
+vim.api.nvim_buf_set_lines(0, 0, 1, false, { "replicaCount: 7" })
+vim.cmd.write()
 local refreshed = vim.wait(2000, function()
     local ms = hint_marks()
     for _, m in ipairs(ms) do

@@ -18,7 +18,9 @@ end
 local anchor = require("anchor")
 local schema = require("anchor.schema")
 
-anchor.setup({})
+-- lsp = false: house rule, specs never spawn real servers (binaries may
+-- exist on this machine)
+anchor.setup({ lsp = false })
 
 -- pure: kubernetes sniff -------------------------------------------------------
 

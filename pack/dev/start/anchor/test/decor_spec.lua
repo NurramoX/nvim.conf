@@ -20,7 +20,9 @@ end
 local anchor = require("anchor")
 local decor = require("anchor.decor")
 
-anchor.setup({})
+-- lsp = false: house rule, specs never spawn real servers (binaries may
+-- exist on this machine)
+anchor.setup({ lsp = false })
 
 -- pure: Norway classifier ----------------------------------------------------
 
