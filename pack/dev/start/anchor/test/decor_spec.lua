@@ -148,10 +148,9 @@ else
     }, "helm")
     local spans = ns_marks(hbuf, "template")
     check(#spans == 4, "four {{ … }} spans marked, got " .. #spans)
-    for _, m in ipairs(spans) do
+    for i, m in ipairs(spans) do
         check(m[4].hl_group == "@anchor.template" and m[4].priority == 105,
-            "span carries @anchor.template at priority 105")
-        break
+            ("span %d carries @anchor.template at priority 105"):format(i))
     end
     local hkeys = ns_marks(hbuf, "topkeys")
     local hkrows = {}
@@ -177,16 +176,25 @@ check(#ns_marks(bbuf, "topkeys") == 0 and #ns_marks(bbuf, "seams") == 0,
 
 -- debounced repaint and lifecycle -----------------------------------------------------
 
-vim.api.nvim_buf_set_lines(ybuf, 13, 14, false, { "flow: {a: 1}" })
+-- Marks must APPEAR to pass: an edit can invalidate old extmarks
+-- synchronously, but only a fresh requery can create new ones — so this
+-- cannot pass with a broken debounce/repaint path.
+vim.api.nvim_buf_set_lines(ybuf, 13, 14, false, { "flow: {a: off, b: on}" })
+local function row13_guns()
+    local n = 0
+    for _, m in ipairs(ns_marks(ybuf, "footguns")) do
+        if m[2] == 13 then
+            n = n + 1
+        end
+    end
+    return n
+end
+check(row13_guns() < 2, "precondition: fresh footguns not yet painted after the edit")
 decor.schedule(ybuf)
 local repainted = vim.wait(2000, function()
-    local rows = {}
-    for _, m in ipairs(ns_marks(ybuf, "footguns")) do
-        rows[m[2]] = true
-    end
-    return not rows[13]
+    return row13_guns() == 2
 end, 20)
-check(repainted, "debounced repaint clears the fixed footgun")
+check(repainted, "debounced repaint requeries: two fresh footguns appear on the edited line")
 
 local state = decor._buffers[ybuf]
 check(state.timer ~= nil, "debounce timer exists after scheduling")
