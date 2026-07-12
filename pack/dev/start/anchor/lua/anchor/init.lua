@@ -1,0 +1,101 @@
+-- anchor: the YAML/Helm experience — filetype detection, two-world
+-- highlighting, readability decorations, inline values hints, yamlls
+-- schema commands, live `helm template` preview. See work-items/07-anchor.md.
+
+local M = {}
+
+local defaults = {
+    detect = true,
+    lsp = true,
+    decorations = {
+        seams = true,
+        footguns = true,
+        top_keys = true,
+    },
+    hints = {
+        enabled = true,
+        values_file = "values.yaml",
+        max_width = 40,
+    },
+    schema = {
+        kubernetes_autodetect = true,
+        catalog_ttl_days = 7,
+    },
+    preview = {
+        split = "vsplit",
+        debounce_ms = 150,
+    },
+    bigfile = { lines = 4000, bytes = 512 * 1024 },
+}
+
+M.config = vim.deepcopy(defaults)
+
+local configured = false
+local wired = false
+local parsers_ensured = false
+
+function M.is_configured()
+    return configured
+end
+
+-- Belt-and-suspenders for injection: the config's FileType auto-installer
+-- covers the buffer's own parser, but the yaml parser injected between
+-- helm actions only loads if it exists. Fire-and-forget; absent manager
+-- or parsers already present, this is a no-op.
+local function ensure_parsers()
+    if parsers_ensured then
+        return
+    end
+    parsers_ensured = true
+    local ok, ts = pcall(require, "nvim-treesitter")
+    if not ok then
+        return
+    end
+    local missing = {}
+    for _, lang in ipairs({ "yaml", "helm" }) do
+        if not vim.treesitter.language.add(lang) then
+            missing[#missing + 1] = lang
+        end
+    end
+    if #missing > 0 then
+        pcall(ts.install, missing)
+    end
+end
+
+local function wire()
+    if wired then
+        return
+    end
+    wired = true
+
+    M.augroup = vim.api.nvim_create_augroup("anchor", { clear = true })
+
+    if M.config.detect then
+        require("anchor.detect").wire()
+    end
+
+    vim.api.nvim_create_autocmd("FileType", {
+        group = M.augroup,
+        pattern = { "helm", "yaml", "yaml.helm-values" },
+        callback = function()
+            ensure_parsers()
+        end,
+    })
+end
+
+-- The entry file calls this; it must not clobber an earlier user setup()
+-- (config plugin/ files source before package plugin files).
+function M.ensure_defaults()
+    if configured then
+        return
+    end
+    wire()
+end
+
+function M.setup(opts)
+    M.config = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
+    configured = true
+    wire()
+end
+
+return M
