@@ -110,7 +110,7 @@ local function wire()
         group = M.augroup,
         pattern = { "values*.yaml", "values*.yml" },
         callback = function(args)
-            local file = vim.fs.normalize(args.match)
+            local file = vim.uv.fs_realpath(args.match) or vim.fs.normalize(args.match)
             local dir = file:match("^(.*)/[^/]*$")
             if dir then
                 require("anchor.values").invalidate(dir)
@@ -148,6 +148,10 @@ local function wire()
         end
         vim.notify("anchor: values hints " .. (M.config.hints.enabled and "on" or "off"))
     end, { desc = "Toggle inline values hints in helm buffers" })
+
+    vim.api.nvim_create_user_command("HelmPreview", function()
+        require("anchor.preview").toggle()
+    end, { desc = "Toggle the live helm template preview split" })
 end
 
 -- The entry file calls this; it must not clobber an earlier user setup()

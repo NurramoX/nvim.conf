@@ -317,7 +317,9 @@ function M.paint(buf, parser)
     if name == "" then
         return
     end
-    local chart = require("anchor.detect").chart_root(vim.fs.normalize(name))
+    -- realpath keeps cache keys canonical across symlinked chart dirs
+    local path = vim.uv.fs_realpath(name) or vim.fs.normalize(name)
+    local chart = require("anchor.detect").chart_root(path)
     if not chart then
         return
     end

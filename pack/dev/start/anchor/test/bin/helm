@@ -1,0 +1,12 @@
+#!/bin/sh
+# Fake helm for preview tests: deterministic output derived from the chart
+# so specs can assert argv passing and live refresh, no network, no helm.
+if [ "${ANCHOR_TEST_HELM_FAIL:-}" = "1" ]; then
+    echo "Error: YAML parse error on fake/templates/broken.yaml" >&2
+    exit 1
+fi
+echo "# rendered-by: fake-helm"
+echo "args: $*"
+if [ -f values.yaml ]; then
+    sed "s/^/v: /" values.yaml
+fi
