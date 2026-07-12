@@ -24,6 +24,16 @@ function M.check()
             vim.health.warn(("executable missing: %s"):format(bin[1]), bin[2])
         end
     end
+
+    local catalog = require("anchor.schema")._cache_dir() .. "/catalog.json"
+    local st = vim.uv.fs_stat(catalog)
+    if st then
+        local age_days = math.floor((os.time() - st.mtime.sec) / 86400)
+        vim.health.ok(("schema catalog cached (%d day(s) old): %s"):format(age_days, catalog))
+    else
+        vim.health.info("schema catalog not cached yet — fetched on first :YamlSchema pick, "
+            .. "static fallback list available offline")
+    end
 end
 
 return M
