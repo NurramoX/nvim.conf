@@ -46,3 +46,7 @@ vim.keymap.set("n", "<leader>b", builtin.buffers, { desc = "Pick [B]uffers" })
 vim.keymap.set("n", "<leader>sh", function()
   builtin.keymaps({ show_plug = false })
 end, { desc = "[S]how [H]elp: keymaps with descriptions" })
+
+vim.keymap.set("n", "<leader>sd", function()
+  builtin.diagnostics({ bufnr = 0 })
+end, { desc = "[S]how [D]iagnostics list" })

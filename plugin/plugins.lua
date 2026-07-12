@@ -48,4 +48,5 @@ vim.pack.add({
   gh('nvim-lua/plenary.nvim'),
   gh('nvim-telescope/telescope.nvim'),
   gh('nvim-telescope/telescope-fzf-native.nvim'),
+  gh('MeanderingProgrammer/render-markdown.nvim'),
 })

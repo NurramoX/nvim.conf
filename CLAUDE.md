@@ -1,5 +1,14 @@
 # Neovim Config
 
+<!--toc:start-->
+
+- [Neovim Config](#neovim-config)
+  - [Directory Convention](#directory-convention)
+  - [Colorscheme](#colorscheme)
+  - [Style](#style)
+
+<!--toc:end-->
+
 Personal Neovim configuration using `vim.pack` (built-in plugin manager, not lazy.nvim/packer).
 
 ## Directory Convention
@@ -11,6 +20,7 @@ Personal Neovim configuration using `vim.pack` (built-in plugin manager, not laz
 - `colors/` — Colorscheme entry points for `:colorscheme <name>`.
 
 When adding new config, follow this convention:
+
 - General vim settings (options, keymaps, autocmds) go in `plugin/`.
 - Plugin-specific configuration goes in `after/`.
 - Reusable modules go in `lua/`.

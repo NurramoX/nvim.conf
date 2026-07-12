@@ -15,7 +15,6 @@ vim.api.nvim_create_autocmd("LspAttach", {
     if not client then return end
 
     if client:supports_method("textDocument/inlayHint") then
-      vim.lsp.inlay_hint.enable(true, { bufnr = bufnr })
       vim.keymap.set("n", "<leader>th", function()
         local enabled = vim.lsp.inlay_hint.is_enabled({ bufnr = bufnr })
         vim.lsp.inlay_hint.enable(not enabled, { bufnr = bufnr })

@@ -237,6 +237,27 @@ function M.load()
   hi("markdownH5", { link = "rainbow5" })
   hi("markdownH6", { link = "rainbow6" })
 
+  -- render-markdown.nvim
+  local heading_colors = { c.red, c.peach, c.yellow, c.green, c.sapphire, c.lavender }
+  for i, color in ipairs(heading_colors) do
+    hi("RenderMarkdownH" .. i, { fg = color, bold = true })
+    hi("RenderMarkdownH" .. i .. "Bg", { fg = color, bg = darken(color, 0.18, c.base), bold = true })
+  end
+  hi("RenderMarkdownCode", { bg = darken(c.surface0, 0.60, c.base) })
+  hi("RenderMarkdownCodeInline", { fg = c.flamingo, bg = darken(c.surface0, 0.60, c.base) })
+  hi("RenderMarkdownCodeBorder", { bg = darken(c.surface0, 0.60, c.base) })
+  hi("RenderMarkdownBullet", { fg = c.peach })
+  hi("RenderMarkdownQuote", { fg = c.pink })
+  hi("RenderMarkdownDash", { fg = c.surface2 })
+  hi("RenderMarkdownSign", { fg = c.surface1 })
+  hi("RenderMarkdownTableHead", { fg = c.blue })
+  hi("RenderMarkdownTableRow", { fg = c.overlay2 })
+  hi("RenderMarkdownTableFill", { link = "Conceal" })
+  hi("RenderMarkdownChecked", { fg = c.green })
+  hi("RenderMarkdownUnchecked", { fg = c.overlay1 })
+  hi("RenderMarkdownTodo", { fg = c.flamingo })
+  hi("RenderMarkdownLink", { fg = c.blue })
+
   -- Treesitter
   hi("@variable", { fg = c.text })
   hi("@variable.builtin", { fg = c.red })

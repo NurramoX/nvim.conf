@@ -1,8 +1,8 @@
-# Work Items: Native LSP UI Plugins
+# Work Items: Native Plugins
 
-Four self-contained plugins inspired by lspsaga.nvim, reimplemented minimally
-against native Neovim 0.12 APIs. One work item per plugin; each is implemented
-on its own branch in its own worktree.
+Self-contained plugins reimplemented minimally against native Neovim 0.12
+APIs (01–04 are LSP UI plugins inspired by lspsaga.nvim). One work item per
+plugin; each is implemented on its own branch in its own worktree.
 
 | Work item | Plugin | Branch | Worktree |
 |---|---|---|---|
@@ -10,8 +10,10 @@ on its own branch in its own worktree.
 | [02-beacon.md](02-beacon.md) | `beacon` | `plugin/beacon` | `.worktrees/beacon` |
 | [03-breadcrumbs.md](03-breadcrumbs.md) | `breadcrumbs` | `plugin/breadcrumbs` | `.worktrees/breadcrumbs` |
 | [04-peek.md](04-peek.md) | `peek` | `plugin/peek` | `.worktrees/peek` |
+| [05-pairs.md](05-pairs.md) | `pairs` | `plugin/pairs` | `.worktrees/pairs` |
+| [06-surround.md](06-surround.md) | `surround` | `plugin/surround` | `.worktrees/surround` |
 
-Each branch adds only `pack/dev/start/<name>/**`, so all four merge into
+Each branch adds only `pack/dev/start/<name>/**`, so all branches merge into
 `main` without conflicts.
 
 ## Shared conventions (apply to every work item)

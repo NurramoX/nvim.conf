@@ -298,17 +298,6 @@ local function wrap_sites(ctx)
         add(m[3])
         i = m[3]
     end
-    for _, pair in ipairs(active_pairs(ctx)) do
-        local from = ctx.col + 1
-        while true do
-            local f = ctx.line:find(pair.close, from + 1, true)
-            if not f then
-                break
-            end
-            add(f - 1)
-            from = f
-        end
-    end
     if #ctx.line > ctx.col then
         add(#ctx.line)
     end
