@@ -13,6 +13,7 @@ plugin; each is implemented on its own branch in its own worktree.
 | [05-pairs.md](05-pairs.md) | `pairs` | `plugin/pairs` | `.worktrees/pairs` |
 | [06-surround.md](06-surround.md) | `surround` | `plugin/surround` | `.worktrees/surround` |
 | [07-anchor.md](07-anchor.md) | `anchor` | `plugin/anchor` | `.worktrees/anchor` |
+| [08-extect.md](08-extect.md) | `extect` | `plugin/extect` | `.worktrees/extect` |
 
 Each branch adds only `pack/dev/start/<name>/**`, so all branches merge into
 `main` without conflicts.
