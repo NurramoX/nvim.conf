@@ -13,6 +13,8 @@ vim.keymap.set("i", "<C-S-l>", "<Plug>(pairs-fastwarp-back)", { desc = "Pairs: d
 vim.keymap.set("i", "<C-j>", "<Plug>(pairs-jump-out)", { desc = "Pairs: jump past nearest closer" })
 vim.keymap.set("i", "<C-s>", "<Plug>(pairs-fastwrap)", { desc = "Pairs: place closer at hinted site" })
 
+vim.keymap.set({ "n", "x" }, "<C-Space>", "<Plug>(ExtectExpand)", { desc = "Extend selection" })
+
 vim.keymap.set("n", "ys", "<Plug>(surround-add)", { desc = "Surround: add around a motion" })
 vim.keymap.set("n", "yss", "<Plug>(surround-add-line)", { desc = "Surround: add around the line" })
 vim.keymap.set("x", "S", "<Plug>(surround-visual)", { desc = "Surround: add around the selection" })
