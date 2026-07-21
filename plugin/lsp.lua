@@ -26,6 +26,11 @@ vim.api.nvim_create_autocmd("LspAttach", {
         { buffer = bufnr, desc = "Format buffer" })
     end
 
+    if client:supports_method("textDocument/rename") then
+      vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename,
+        { buffer = bufnr, desc = "[R]e[n]ame symbol" })
+    end
+
     if client:supports_method("textDocument/definition") then
       vim.keymap.set("n", "gd", vim.lsp.buf.definition,
         { buffer = bufnr, desc = "Go to definition" })

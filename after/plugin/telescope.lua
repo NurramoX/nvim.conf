@@ -9,6 +9,12 @@ telescope.setup({
     layout_config = {
       prompt_position = "top",
     },
+    mappings = {
+      i = {
+        -- Free <C-u> to clear the prompt instead of scrolling the preview
+        ["<C-u>"] = false,
+      },
+    },
   },
 })
 
@@ -18,7 +24,7 @@ if not pcall(telescope.load_extension, "fzf") then
 end
 
 local function git_root()
-  return vim.fs.root(vim.uv.cwd(), ".git")
+  return vim.fs.root(vim.uv.cwd() or ".", ".git")
 end
 
 vim.keymap.set("n", "<leader>pf", function()

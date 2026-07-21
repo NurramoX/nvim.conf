@@ -6,7 +6,7 @@ vim.keymap.set("n", "gp", function() require("peek").definition() end, { desc = 
 vim.keymap.set("n", "gP", function() require("peek").type_definition() end, { desc = "[P]eek type definition" })
 vim.keymap.set("n", "<leader>zen", function() require("zen").toggle() end, { desc = "Toggle [Zen] reading float" })
 
-vim.keymap.set({ "n", "x" }, "<leader>ca", vim.lsp.buf.code_action, { desc = "Show [C]ode [A]ctions" })
+vim.keymap.set({ "n", "x" }, "<leader>si", vim.lsp.buf.code_action, { desc = "[S]how [I]ntentions" })
 
 vim.keymap.set("i", "<C-l>", "<Plug>(pairs-fastwarp)", { desc = "Pairs: drag closer over next unit" })
 vim.keymap.set("i", "<C-S-l>", "<Plug>(pairs-fastwarp-back)", { desc = "Pairs: drag closer back" })

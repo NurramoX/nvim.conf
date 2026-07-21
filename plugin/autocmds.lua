@@ -13,7 +13,7 @@ vim.api.nvim_create_autocmd("BufWritePre", {
     if vim.fn.executable("prettier") ~= 1 then return end
     local lines = vim.api.nvim_buf_get_lines(ev.buf, 0, -1, false)
     local result = vim.system(
-      { "prettier", "--parser", "markdown", "--prose-wrap", "never", "--print-width", "80" },
+      { "prettier", "--parser", "markdown", "--prose-wrap", "always", "--print-width", "64" },
       { stdin = table.concat(lines, "\n") .. "\n" }
     ):wait()
     if result.code ~= 0 then
